@@ -2,6 +2,9 @@
 
 System files only (scripts, SKILL.md skeletons, REQUIREMENTS.md, bootstrap prompt). Written by `scripts/bump-version.sh`.
 
+## 3.3.3 — 2026-11-29
+- Search works under GNU awk in a UTF-8 locale; search and stats work on macOS bash 3.2; the tests run without GNU timeout
+
 ## 3.3.2 — 2026-11-29
 - macOS fixes: memory-find.sh no longer fails when an [ARCHIVE] slug name holds a regex character (R38); the tests run on macOS (wc, touch, sed)
 

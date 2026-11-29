@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Checks stats.sh requirements R11-R13 against the live context root; run by hand after editing stats.sh.
-# version: 3.3.2
+# version: 3.3.3
 set -uo pipefail
 cd "$(dirname "$0")"
 out=$(./stats.sh); rc=0

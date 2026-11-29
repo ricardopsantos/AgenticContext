@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Measures memory-find.sh retrieval quality on a frozen query set (eval/memory-queries.tsv): recall@1, recall@5, MRR, zero-result rate and latency per query kind; run before and after changing search.
-# version: 3.3.2
+# version: 3.3.3
 # Usage: evaluate-memory.sh [--finder <path to a memory-find.sh>] [--misses] [--semantic]
 #   --semantic : pass --semantic to the finder (R62: keyword + embedding search merged)
 #   --finder : score another copy of the finder (e.g. the old one from git show) against the same set

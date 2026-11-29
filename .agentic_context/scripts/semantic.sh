@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Optional semantic search (R62): embeds each MEMORY finding's (or, with --knowledge, KNOWLEDGE doc's) index line with a local model and prints the nearest docs to a query; memory-find.sh --semantic merges it with keyword search. Run on demand, never at bootstrap.
-# version: 3.3.2
+# version: 3.3.3
 # Usage: semantic.sh [--knowledge] [--all] [--top N] <query…>   (refreshes the vectors first, only for changed lines)
 #        semantic.sh --build [--knowledge]                       (refresh the vectors only)
 # Output: "<cosine>\t<TREE-relative path>" per hit, best first. Exit 2 when the model, llama-embedding or numpy is

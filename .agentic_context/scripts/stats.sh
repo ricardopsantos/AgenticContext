@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Read-only stats: size, count and token cost of KNOWLEDGE, MEMORY and SKILLS; search hit rates; MEMORY health and what waits on review; the bootstrap load against its budget; run at session start.
-# version: 3.3.2
+# version: 3.3.3
 # Size/count stats for KNOWLEDGE, MEMORY, SKILLS: folder counts, file counts,
 # average/biggest/smallest folder and file. Read-only, modifies nothing.
 set -uo pipefail
@@ -130,7 +130,7 @@ bootstrap_cost () {
     local w; w=$(days_ago 7); w="${w:0:4}-${w:4:2}-${w:6:2}"   # days_ago works on GNU and BSD date
     prev=$(awk -v c="$w" '$1 <= c { l = $0 } END { print l }' "$hist")
   fi
-  printf '%7d  BUDGET (%d%% used; AGENTIC_BOOTSTRAP_BUDGET)\n' "$budget" "$(( budget > 0 ? 100 * total / budget : 0 ))"
+  printf '%7d  BUDGET (%d%% used; AGENTIC_BOOTSTRAP_BUDGET)\n' "$budget" "$(( budget > 0 ? 100 * total / (budget ? budget : 1) : 0 ))"
   # R58: this session start's time (bootstrap.sh passes it) next to the median of the last 10, kept outside the repo.
   if [ -n "${AC_BOOT_MS:-}" ] && mkdir -p "$hdir" 2>/dev/null; then
     local bh="${hist%.load}.boot" med
@@ -196,7 +196,7 @@ health () {
           /^> summary: \[STALE/ { ok = 0 }
           /^\*\*Used in:\*\* *[^ ]/ { used = 1 }
           END { done(); print u+0, o+0 }' /dev/null)
-    echo "  never used:      $unused of $old60 live findings older than 60 days have no 'Used in:' ($(( old60 ? 100 * unused / old60 : 0 ))%; archive candidates)"
+    echo "  never used:      $unused of $old60 live findings older than 60 days have no 'Used in:' ($(( old60 ? 100 * unused / (old60 ? old60 : 1) : 0 ))%; archive candidates)"
     # R58: the most used findings: most distinct domains in "Used in:" (opens are not logged; this is what
     # mark-used.sh records). Ties: newest first. Promotion candidates sit at the top of this list.
     local top
@@ -212,7 +212,7 @@ health () {
     [ -d "$t" ] || continue
     kt=$(find "$t" -mindepth 2 -type f -name '*.md' ! -name 'INDEX.md' ! -name 'INDEX.full.md' | wc -l | tr -d ' ')
     kn=$(grep -rlE --include='*.md' '^(> keywords:|\*\*Keywords:\*\*)' "$t" 2>/dev/null | grep -v "^$t/[^/]*$" | wc -l | tr -d ' ')
-    printf '  %-10s keywords lines: %s of %s docs (%s%%)\n' "$t" "$kn" "$kt" "$(( kt ? 100 * kn / kt : 0 ))"
+    printf '  %-10s keywords lines: %s of %s docs (%s%%)\n' "$t" "$kn" "$kt" "$(( kt ? 100 * kn / (kt ? kt : 1) : 0 ))"
   done
   # Waiting on a person: summaries to re-read (validate.sh's UNCONFIRMED) and Verify-by dates.
   # bootstrap.sh passes validate.sh's count (R53): re-hashing every doc here doubled the work.

@@ -1,6 +1,6 @@
 # Migration guide
 
-What an existing install has to do to match the current version (**3.3.2**).
+What an existing install has to do to match the current version (**3.3.3**).
 Read it top to bottom from your installed version (`.agentic_context/VERSION`,
 or the version line in `scripts/stats.sh` output). Steps are cumulative.
 
@@ -38,7 +38,7 @@ A hand-copied install (no installer) copies `scripts/` whole, `REQUIREMENTS.md`,
 `./scripts/bump-version.sh --restamp`. Never copy single scripts: they need
 `scripts/lib.sh`.
 
-## 3.0.0 → 3.3.2
+## 3.0.0 → 3.3.3
 
 Nothing has to change. What is new:
 - **Load mode (R69).** The line in the project's `AGENTS.md` decides when a

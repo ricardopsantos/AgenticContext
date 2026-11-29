@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Read-only integrity check of KNOWLEDGE/MEMORY/SKILLS (summaries, strays, index freshness); run at session start and after edits.
-# version: 3.3.2
+# version: 3.3.3
 # Integrity check (does NOT modify anything). Run it on init or any time.
 # Flags: docs missing/empty/multi-line `> summary:`, skills missing `description:`,
 #        stray files the index script can't see, and indexes older than their content.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Adds or replaces one row of MEMORY/SLUGS.tsv (a MEMORY folder's one-line description), keeping the file sorted and tab-clean; run when you create a MEMORY/<slug>/ folder.
-# version: 3.3.2
+# version: 3.3.3
 # Usage: set-slug.sh <slug> "<one-line description>"
 set -euo pipefail
 cd "$(dirname "$0")/.."

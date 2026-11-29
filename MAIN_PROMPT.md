@@ -1,4 +1,4 @@
-# Session bootstrap (system v3.3.2)
+# Session bootstrap (system v3.3.3)
 
 Root `<root>`: the context folder at or above the working directory —
 identified by **what it contains**, not by its name, so it works whatever the

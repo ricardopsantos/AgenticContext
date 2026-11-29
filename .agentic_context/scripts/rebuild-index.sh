@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Regenerates the KNOWLEDGE, MEMORY (slim INDEX.md + INDEX.full.md) and SKILLS INDEX.md files from each item's own summary; run by hand after adding or editing a doc.
-# version: 3.3.2
+# version: 3.3.3
 # Regenerates the three INDEX.md files from each item's own summary.
 #   KNOWLEDGE / MEMORY : `> summary:` line inside each .md  (source of truth)
 #   SKILLS             : frontmatter `description:` inside each SKILL.md (native)

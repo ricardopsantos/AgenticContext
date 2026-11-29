@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # summary: Tests every script requirement except the stats ones (R1-R10, R14-R32, R42: index, search, slugs, validate, versioning, bootstrap, mark-used) against throwaway context trees; run by hand.
-# version: 3.3.2
+# version: 3.3.3
 # Tests REQUIREMENTS.md R1-R4,R7 for rebuild-index.sh and R5,R6 for validate.sh.
 # Builds a throwaway context tree in $TMPDIR so the real KNOWLEDGE/MEMORY/SKILLS
 # are never touched, runs the real script against it, and asserts on the output.
+# A stock macOS has no GNU timeout: stand in with the same exit code (124 when the time runs out).
+command -v timeout >/dev/null 2>&1 || timeout () { perl -e '$t = shift; $p = fork // die; if (!$p) { setpgrp; exec @ARGV; exit 127 } $SIG{ALRM} = sub { kill "TERM", -$p; waitpid $p, 0; exit 124 }; alarm $t; waitpid $p, 0; exit($? >> 8)' "$@"; }
 set -uo pipefail
 # R55: grep -q exits at its first match; under pipefail the writer feeding it then dies of SIGPIPE and a passing
 # check fails at random (107 checks pipe into grep -q). In this file grep -q reads all input and discards it.
@@ -817,11 +819,11 @@ rm -rf "$w3"
 # R67 — the usage log default: an existing log wins, else ~/logs/ when it exists, never a switch on upgrade.
 w4=$(mktemp -d); mkdir -p "$w4/MEMORY/s" "$w4/KNOWLEDGE" "$w4/SKILLS" "$w4/POLICIES" "$w4/scripts"; cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR/.system-manifest" "$w4/scripts/"
 printf 's\tx\n' > "$w4/MEMORY/SLUGS.tsv"; printf '# F\n> summary: zebra finding\n' > "$w4/MEMORY/s/f.md"; ( cd "$w4" && ./scripts/rebuild-index.sh >/dev/null 2>&1 )
-mf () { ( cd "$w4" && env -u AGENTIC_USAGE_LOG HOME="$w4/h" ./scripts/memory-find.sh zebra >/dev/null 2>&1 ); }
-mkdir -p "$w4/h"; mf; [ -s "$w4/h/.agentic-context-usage.log" ]; check "R67 no ~/logs: logs to ~/.agentic-context-usage.log" $?
-mkdir -p "$w4/h/logs"; mf; [ ! -e "$w4/h/logs/agentic-context-usage.log" ] && [ "$(wc -l < "$w4/h/.agentic-context-usage.log")" -eq 2 ]
+mf67 () { ( cd "$w4" && env -u AGENTIC_USAGE_LOG HOME="$w4/h" ./scripts/memory-find.sh zebra >/dev/null 2>&1 ); }
+mkdir -p "$w4/h"; mf67; [ -s "$w4/h/.agentic-context-usage.log" ]; check "R67 no ~/logs: logs to ~/.agentic-context-usage.log" $?
+mkdir -p "$w4/h/logs"; mf67; [ ! -e "$w4/h/logs/agentic-context-usage.log" ] && [ "$(wc -l < "$w4/h/.agentic-context-usage.log")" -eq 2 ]
 check "R67 an existing ~/.agentic-context-usage.log is kept when ~/logs/ appears" $?
-rm -rf "$w4/h"; mkdir -p "$w4/h/logs"; mf; [ -s "$w4/h/logs/agentic-context-usage.log" ] && [ ! -e "$w4/h/.agentic-context-usage.log" ]
+rm -rf "$w4/h"; mkdir -p "$w4/h/logs"; mf67; [ -s "$w4/h/logs/agentic-context-usage.log" ] && [ ! -e "$w4/h/.agentic-context-usage.log" ]
 check "R67 fresh machine with ~/logs/: logs there" $?
 rm -rf "$w4"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Searches MEMORY findings (or KNOWLEDGE docs with --knowledge) by keyword, ranked: index lines and bodies together, docs with every keyword first, then partial matches; skips [ARCHIVE] slugs unless --all; corrects a one-character typo when a keyword matches nothing (R51); run before investigating a symptom.
-# version: 3.3.2
+# version: 3.3.3
 # Usage: memory-find.sh [--all|--knowledge|--strict] <keyword> [keyword…]   (case-insensitive, max 15 hits)
 #   Ranked (R42, default): a doc matches when its index line and body together hold the keywords. Score per doc:
 #   +100 all keywords in the index line, +60 all in the body, +10 / +5 per keyword in line / body, plus each
@@ -77,7 +77,7 @@ if [ "$STRICT" -eq 0 ]; then
   for kw in "$@"; do
     i=$((i+1))
     w=(); [ "${#kw}" -le 3 ] && w=(-w)   # R50: "pi" must not match api, pipeline, pick
-    bodies+=$(grep -rliF "${w[@]}" --include='*.md' -- "$kw" "$TREE" 2>/dev/null | grep -v "^$TREE/[^/]*\$" | awk -v i="$i" -v t="$TREE/" 'index($0, t) == 1 { print i "\t" substr($0, length(t) + 1) }' || true)$'\n'
+    bodies+=$(grep -rliF ${w[@]+"${w[@]}"} --include='*.md' -- "$kw" "$TREE" 2>/dev/null | grep -v "^$TREE/[^/]*\$" | awk -v i="$i" -v t="$TREE/" 'index($0, t) == 1 { print i "\t" substr($0, length(t) + 1) }' || true)$'\n'
   done
   # Keywords go through ENVIRON: awk -v turns a backslash in a query (C:\new) into an escape (R50).
   ranked=$(printf '%s' "$bodies" | MF_ARCH="$ARCH" MF_KWS="$(printf '%s\037' "$@")" awk -v nk="$#" -v all="$ALL" -v full="$FULL" '
@@ -140,7 +140,7 @@ if [ "$STRICT" -eq 0 ]; then
   HITS=$total; MODE=index; case "$top_tag" in "") ;; "[semantic] ") MODE=semantic ;; *) MODE=body ;; esac; log_use "$@"
   # Trim each hit to path + first 220 chars of summary + token cost, so a search stays cheap. The tag goes
   # after the dash so callers that read the path between backticks keep working.
-  printf '%s\n' "$ranked" | awk -F'\t' -v max="$MAX" 'NR > max { next } {
+  printf '%s\n' "$ranked" | LC_ALL=C awk -F'\t' -v max="$MAX" 'NR > max { next } {
     l = $4; tok = ""; if (match(l, / \(~[0-9.k]+ tok\)/)) tok = substr(l, RSTART, RLENGTH)
     if ($3 != "") sub(/` — /, "` — " $3, l)
     out = substr(l, 1, 260 + length($3))
@@ -170,7 +170,7 @@ if [ -n "$out" ]; then
   # Trim each hit to path + first 220 chars of summary + token cost, so a search stays cheap.
   # awk stops printing at MAX but reads on: head exiting early sent SIGPIPE, which pipefail turned into an exit
   # before the "(+N more)" line.
-  printf '%s\n' "$out" | awk -v max="$MAX" 'NR > max { next } {
+  printf '%s\n' "$out" | LC_ALL=C awk -v max="$MAX" 'NR > max { next } {
     tok=""; if (match($0, / \(~[0-9.k]+ tok\)/)) tok=substr($0, RSTART, RLENGTH)
     line=substr($0, 1, 260); if (length($0) > 260) { sub(/[\200-\377]+$/, "", line); line=line "…" tok }; print line }'
   [ "$total" -le "$MAX" ] || echo "(+$((total-MAX)) more — add keywords to narrow)"

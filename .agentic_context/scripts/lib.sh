@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Shared one-pass scanners for rebuild-index.sh and validate.sh (header fields and summary/body hashes for many docs in a few processes); sourced, never run.
-# version: 3.3.2
+# version: 3.3.3
 # Why this exists (R31): the scripts used to start ~10 processes per doc. At
 # ~700 docs that made rebuild + validate take ~80 s of every session bootstrap.
 # Both scanners read file paths on stdin (one per line, relative to the root).

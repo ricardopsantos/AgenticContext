@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Bumps the context system's VERSION, prepends a CHANGELOG.md entry, restamps the bootstrap prompt title and rewrites the system-file hash manifest (--restamp: only the last two); run by hand after changing any system file.
-# version: 3.3.2
+# version: 3.3.3
 # Usage: bump-version.sh <major|minor|patch|X.Y.Z> "<changelog line>"
 #        bump-version.sh --restamp      (keep the version; refresh the prompt title and manifest, e.g. for a copy of the system made for another install)
 # The version covers the files that travel between installs (R20-R23): the

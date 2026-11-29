@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: One-call session bootstrap: pulls the repo, rebuilds and validates the indexes, lists the files to read and open handoffs, then prints the stats (rebuild and validate reused when nothing changed today, R52); run once at session start.
-# version: 3.3.2
+# version: 3.3.3
 # Usage: bootstrap.sh [--no-pull] [--rebuild]
 # Pull safety (R36): pulls only when the context is its own repo (the folder is
 # the repo root) or when a .sync-repo file at the context root opts in. A
