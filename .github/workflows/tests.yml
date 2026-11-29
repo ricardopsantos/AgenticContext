@@ -1,0 +1,33 @@
+# summary: CI for the public GitHub repo, copied there as .github/workflows/tests.yml by publish-public.sh: shellcheck (errors only), the shipped tests, rebuild + validate, and a check that every relative Markdown link resolves; macOS reported, not blocking.
+name: tests
+on: [push, pull_request]
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # macOS (BSD sed/awk/grep, bash 3.2) stays non-blocking until it has passed once.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - if: runner.os == 'macOS'
+        run: brew install shellcheck
+      - run: shellcheck -S error .agentic_context/scripts/*.sh .agentic_context/SKILLS/meta/*/scripts/*.sh Auxiliar/*.sh
+      - run: ./.agentic_context/scripts/test-rebuild-index.sh
+      - run: ./.agentic_context/scripts/test-stats.sh
+      # A checkout gives every file the same age, so validate's freshness check needs the indexes rebuilt first.
+      - run: ./.agentic_context/scripts/rebuild-index.sh && ./.agentic_context/scripts/validate.sh
+      - name: relative Markdown links resolve
+        run: |
+          bad=0
+          while IFS= read -r md; do
+            d=$(dirname "$md")
+            for l in $(grep -o '](\([^)#]*\)' "$md" | sed 's/](//' | grep -v '^http\|^mailto' | sort -u); do
+              [ -e "$d/$l" ] || { echo "broken link in $md: $l"; bad=1; }
+            done
+          done < <(git ls-files '*.md')
+          exit $bad

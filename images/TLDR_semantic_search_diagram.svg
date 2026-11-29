@@ -1,0 +1,78 @@
+<svg viewBox="0 0 1100 640" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif">
+<!-- ac-frame w=1100 h=640 -->
+<defs>
+  <clipPath id="ac-card"><rect x="0.5" y="0.5" width="1099" height="639" rx="14"/></clipPath>
+  <marker id="ac-call" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#333"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="1099" height="639" rx="14" fill="#fff"/>
+<g clip-path="url(#ac-card)">
+  <rect x="0" y="0" width="220.5" height="5" fill="#1a56db"/><rect x="220" y="0" width="220.5" height="5" fill="#b5620a"/>
+  <rect x="440" y="0" width="220.5" height="5" fill="#7e3ff2"/><rect x="660" y="0" width="220.5" height="5" fill="#2f8f52"/>
+  <rect x="880" y="0" width="220" height="5" fill="#c0392b"/>
+</g>
+<rect x="0.5" y="0.5" width="1099" height="639" rx="14" fill="none" stroke="#e8e8e8"/>
+<text x="28" y="30" font-size="9" font-weight="bold" letter-spacing="1.4" fill="#999">AGENTICCONTEXT · SEMANTIC SEARCH (OPTIONAL)</text>
+<text x="28" y="54" font-size="20" font-weight="bold" fill="#1a1a1a">Finding a memory by meaning</text>
+<text x="28" y="73" font-size="11.5" fill="#666">memory-find.sh --semantic: a small local model turns text into 384 numbers; close numbers mean close meaning</text>
+<line x1="28" y1="88" x2="1072" y2="88" stroke="#e8e8e8"/>
+
+<!-- Row 1: build -->
+<text x="28" y="118" font-size="12" font-weight="bold" fill="#1a56db">1 · BUILD (first search, ~45 s; later only changed memories)</text>
+<g font-size="12" fill="#1a1a1a">
+  <rect x="28" y="132" width="230" height="84" rx="8" fill="#eef3fd" stroke="#1a56db"/>
+  <text x="42" y="156" font-weight="bold">MEMORY/INDEX.full.md</text>
+  <text x="42" y="176" fill="#555">one summary line</text><text x="42" y="194" fill="#555">per finding (753 here)</text>
+  <line x1="258" y1="174" x2="318" y2="174" stroke="#333" marker-end="url(#ac-call)"/>
+  <rect x="322" y="132" width="250" height="84" rx="8" fill="#f6f0fe" stroke="#7e3ff2"/>
+  <text x="336" y="156" font-weight="bold">bge-small-en-v1.5 (67 MB)</text>
+  <text x="336" y="176" fill="#555">run by llama-embedding,</text><text x="336" y="194" fill="#555">no service, no network</text>
+  <line x1="572" y1="174" x2="632" y2="174" stroke="#333" marker-end="url(#ac-call)"/>
+  <rect x="636" y="132" width="436" height="84" rx="8" fill="#eef8f1" stroke="#2f8f52"/>
+  <text x="650" y="156" font-weight="bold">the "database": one numpy file per machine</text>
+  <text x="650" y="176" fill="#555">~/.cache/agentic-context/&lt;cksum&gt;.MEMORY.vec.npz (~1.5 MB)</text>
+  <text x="650" y="194" fill="#555">path + fingerprint + 384 numbers per memory · delete it any time</text>
+</g>
+
+<!-- Row 2: search -->
+<text x="28" y="258" font-size="12" font-weight="bold" fill="#b5620a">2 · SEARCH (~0.4 s)</text>
+<g font-size="12" fill="#1a1a1a">
+  <rect x="28" y="272" width="230" height="84" rx="8" fill="#fdf4ea" stroke="#b5620a"/>
+  <text x="42" y="296" font-weight="bold">your question</text>
+  <text x="42" y="316" fill="#555">"photos losing their</text><text x="42" y="334" fill="#555">originals"</text>
+  <line x1="258" y1="314" x2="318" y2="314" stroke="#333" marker-end="url(#ac-call)"/>
+  <rect x="322" y="272" width="250" height="84" rx="8" fill="#f6f0fe" stroke="#7e3ff2"/>
+  <text x="336" y="296" font-weight="bold">same model</text>
+  <text x="336" y="316" fill="#555">question → 384 numbers</text><text x="336" y="334" fill="#555">(~0.1 s)</text>
+  <line x1="572" y1="314" x2="632" y2="314" stroke="#333" marker-end="url(#ac-call)"/>
+  <rect x="636" y="272" width="436" height="84" rx="8" fill="#eef8f1" stroke="#2f8f52"/>
+  <text x="650" y="296" font-weight="bold">compare with every memory (cosine)</text>
+  <text x="650" y="316" fill="#555">nearest first: finds "delete-originals removed photos"</text>
+  <text x="650" y="334" fill="#555">even with no shared words</text>
+</g>
+
+<!-- Row 3: fuse -->
+<text x="28" y="398" font-size="12" font-weight="bold" fill="#2f8f52">3 · MERGE WITH KEYWORD SEARCH</text>
+<g font-size="12" fill="#1a1a1a">
+  <rect x="28" y="412" width="340" height="96" rx="8" fill="#fafafa" stroke="#bbb"/>
+  <text x="42" y="436" font-weight="bold">keyword list (as always)</text>
+  <text x="42" y="456" fill="#555">memories with ALL your words stay on top</text>
+  <text x="42" y="474" fill="#555">in their usual order</text>
+  <rect x="388" y="412" width="340" height="96" rx="8" fill="#fafafa" stroke="#bbb"/>
+  <text x="402" y="436" font-weight="bold">meaning list (half weight)</text>
+  <text x="402" y="456" fill="#555">rank fusion (RRF) fills in the rest;</text>
+  <text x="402" y="474" fill="#555">meaning-only hits are tagged [semantic]</text>
+  <line x1="728" y1="460" x2="788" y2="460" stroke="#333" marker-end="url(#ac-call)"/>
+  <rect x="792" y="412" width="280" height="96" rx="8" fill="#eef3fd" stroke="#1a56db"/>
+  <text x="806" y="436" font-weight="bold">one ranked answer</text>
+  <text x="806" y="456" fill="#555">paraphrased questions:</text>
+  <text x="806" y="474" fill="#555">found in top 5: 29% → 89%</text>
+</g>
+
+<line x1="28" y1="534" x2="1072" y2="534" stroke="#e8e8e8"/>
+<g font-size="11.5" fill="#555">
+  <text x="28" y="558"><tspan font-weight="bold" fill="#c0392b">Optional.</tspan> Chosen at install (or later: re-run the installer with --semantic). Needs python3 + numpy and llama.cpp; the installer offers only what is missing.</text>
+  <text x="28" y="578"><tspan font-weight="bold" fill="#c0392b">Never required.</tspan> Without it, or if anything is missing, keyword search works exactly as before; --semantic just says it is off.</text>
+  <text x="28" y="598"><tspan font-weight="bold" fill="#c0392b">Derived.</tspan> The markdown is the truth; the vectors are rebuilt from it, never committed, never synced between machines.</text>
+  <text x="28" y="618"><tspan font-weight="bold" fill="#c0392b">Visible.</tspan> ContextViewer shows a "Semantic search" line: on/off, memories embedded, when built, size and the file path.</text>
+</g>
+</svg>

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # summary: Regenerates the KNOWLEDGE, MEMORY (slim INDEX.md + INDEX.full.md) and SKILLS INDEX.md files from each item's own summary; run by hand after adding or editing a doc.
+# version: 3.3.2
 # Regenerates the three INDEX.md files from each item's own summary.
 #   KNOWLEDGE / MEMORY : `> summary:` line inside each .md  (source of truth)
 #   SKILLS             : frontmatter `description:` inside each SKILL.md (native)
@@ -8,6 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f scripts/lib.sh ] || { echo "ERROR: scripts/lib.sh is missing: copy the whole scripts/ folder, not single scripts (or re-run the installer)" >&2; exit 2; }
 . scripts/lib.sh
+ac_lock
 DATE=$(date +%Y-%m-%d)
 # System version stamp for every derived header (R23); absent on an install with no VERSION file.
 VER=$(head -n1 VERSION 2>/dev/null | tr -d '[:space:]' || true)
@@ -22,7 +24,7 @@ tok_of () { # $1 file → estimated context cost to load it (size ÷ 4, ~4 chars
 # Groups files by their parent directory relative to $root. A file at
 # $root/a/b/c.md is bucketed under group "a/b" and listed as "a/b/c.md".
 build_docs () { # $1 root  $2 help line
-  local root=$1 out="${3:-$1/INDEX.md}" nokw="${4:-}" stale=""
+  local root=$1 out="${3:-$1/INDEX.md}" nokw="${4:-}"
   {
     echo "# ${root} — Index"; echo
     echo "> DERIVED from each doc's \`> summary:\` line. Rebuilt: ${DATE}. Run \`./scripts/rebuild-index.sh\`.${STAMP}"
@@ -35,7 +37,7 @@ build_docs () { # $1 root  $2 help line
     while IFS= read -r rel; do
       groups+=("$rel")
     done < <(
-      find "$root" -mindepth 2 -type f -name '*.md' ! -name 'INDEX*.md' -exec dirname {} \; \
+      find "$root" -mindepth 2 -type f -name '*.md' ! -name 'INDEX.md' ! -name 'INDEX.full.md' | sed 's|/[^/]*$||' \
         | sed "s|^$root/||" \
         | sort -u
     )
@@ -43,48 +45,39 @@ build_docs () { # $1 root  $2 help line
     # One awk pass reads every doc's header fields (scripts/lib.sh); the loop
     # below then runs on shell builtins only. Files are listed group by group,
     # in glob order, so the rows arrive in the order they are printed.
-    local kwpart last="" grp f bytes nsum sum after hasu used rep kw hasv ver t tok n tag line
-    while IFS=$US read -r f bytes nsum sum after hasu used rep kw hasv ver; do
-      grp=${f%/*}; grp=${grp#"$root"/}
-      [ "$grp" = "$last" ] || { echo; echo "## ${grp}/"; last=$grp; }
-      [ "$nsum" -gt 0 ] || sum=""
-      tag=""
-      if [ "$root" = "MEMORY" ] && [ -n "$used" ]; then
-        # promotion is DERIVED too: >=3 distinct `**Used in:**` domains = generality proven by use
-        case "$sum" in
-          # Prefixes carry an explanation after the keyword ("[STALE — superseded by …]"),
-          # so match the opening bracket only, never a closing "]".
-          "[STALE"*|"[PROMOTE?"*|"[REVIEWED"*) ;;  # superseded, already flagged, or judged and settled
-          *) n=$(printf '%s\n' "$used" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -v '^$' | sort -u | wc -l | tr -d ' ' || true)
-             [ "${n:-0}" -ge 3 ] && tag="[PROMOTE? auto — used in ${n} domains] " ;;
-        esac
-      fi
-      t=$((bytes / 4))
-      if [ "$t" -ge 1000 ]; then tok="$((t/1000)).$(((t%1000)/100))k"; else tok=$t; fi
-      # Optional search terms the summary does not contain (R28); memory-find.sh matches the whole line.
-      kwpart=""; [ -z "$nokw" ] && [ -n "$kw" ] && kwpart=" [kw: ${kw}]"
-      line="- \`${f#"$root"/}\` — ${tag}${sum:-(no summary line)}${kwpart} (~${tok} tok)"
-      case "$sum" in
-        "[STALE"*) # point at the replacement when the finding names one
-                   [ -n "$rep" ] && line+=" -> ${rep}"
-                   stale+="$line"$'\n' ;;    # superseded → tail section, out of the active list
-        *)          echo "$line" ;;
-      esac
-    done < <(
-      for grp in "${groups[@]+"${groups[@]}"}"; do
-        [ -n "$grp" ] || continue
-        # .md files directly inside this group folder (deeper files belong to a deeper group of their own).
-        for f in "$root/$grp"/*.md; do
-          [ -e "$f" ] || continue
-          [ "$(basename "$f")" = "INDEX.md" ] && continue
-          echo "$f"
-        done
-      done | scan_docs
-    )
-    if [ -n "$stale" ]; then
-      echo; echo "## superseded/ (historical — skip unless auditing)"
-      printf '%s' "$stale"
-    fi
+    # R53: one awk pass formats every row (the per-doc shell loop cost ~0.2 s per index on 750 docs).
+    # Files arrive group by group, in glob order, so rows are printed in that order.
+    local grp f
+    for grp in "${groups[@]+"${groups[@]}"}"; do
+      [ -n "$grp" ] || continue
+      # .md files directly inside this group folder (deeper files belong to a deeper group of their own).
+      for f in "$root/$grp"/*.md; do
+        [ -e "$f" ] || continue
+        case "${f##*/}" in INDEX.md|INDEX.full.md) continue ;; esac   # the generated names, as find above
+        echo "$f"
+      done
+    done | scan_docs | LC_ALL=C awk -F"$US" -v root="$root" -v nokw="$nokw" '
+      function ndomains(u,   n, i, d, seen, parts, c) {   # distinct comma-separated domains, case-blind (R39)
+        u = tolower(u); c = split(u, parts, ","); n = 0
+        for (i = 1; i <= c; i++) { d = parts[i]; sub(/^ +/, "", d); sub(/ +$/, "", d)
+          if (d != "" && !(d in seen)) { seen[d] = 1; n++ } }
+        return n }
+      { f = $1; bytes = $2; nsum = $3; sum = $4; used = $7; rep = $8; kw = $9
+        grp = f; sub(/\/[^\/]*$/, "", grp); sub("^" root "/", "", grp)
+        if (grp != last) { print ""; print "## " grp "/"; last = grp }
+        if (nsum + 0 == 0) sum = ""
+        tag = ""
+        if (root == "MEMORY" && used != "" && sum !~ /^\[(STALE|PROMOTE\?|REVIEWED)/) {
+          # promotion is DERIVED too: >=3 distinct `**Used in:**` domains = generality proven by use
+          n = ndomains(used); if (n >= 3) tag = "[PROMOTE? auto — used in " n " domains] " }
+        t = int(bytes / 4); tok = (t >= 1000) ? int(t / 1000) "." int((t % 1000) / 100) "k" : t
+        # Optional search terms the summary does not contain (R28); memory-find.sh matches the whole line.
+        kwpart = (nokw == "" && kw != "") ? " [kw: " kw "]" : ""
+        rel = substr(f, length(root) + 2)
+        line = "- `" rel "` — " tag (sum != "" ? sum : "(no summary line)") kwpart " (~" tok " tok)"
+        if (sum ~ /^\[STALE/) { if (rep != "") line = line " -> " rep; stale = stale line "\n" }  # superseded → tail section
+        else print line }
+      END { if (stale != "") { print ""; print "## superseded/ (historical — skip unless auditing)"; printf "%s", stale } }'
   } > "$out.tmp" && mv "$out.tmp" "$out"; echo "wrote $out"
 }
 
@@ -121,7 +114,7 @@ CACHE="scripts/.summary-hashes"
 update_cache () {
   local tmp="${CACHE}.tmp"
   [ -e "$CACHE" ] || : > "$CACHE"
-  { find KNOWLEDGE MEMORY -mindepth 2 -type f -name '*.md' ! -name 'INDEX*.md' 2>/dev/null
+  { find KNOWLEDGE MEMORY -mindepth 2 -type f -name '*.md' ! -name 'INDEX.md' ! -name 'INDEX.full.md' 2>/dev/null
     find SKILLS -mindepth 3 -maxdepth 3 -type f -name 'SKILL.md' 2>/dev/null; } | sort | hash_table \
     | awk -F'\t' -v c="$CACHE" '
         # getline, not the NR==FNR idiom: that one misreads every row when the cache is still empty.
@@ -132,10 +125,11 @@ update_cache () {
   mv "$tmp" "$CACHE"; echo "wrote $CACHE"
 }
 
-# R35: KNOWLEDGE keywords go only into KNOWLEDGE/INDEX.full.md (searched by memory-find.sh --knowledge,
-# never loaded), so they cost no session tokens. Written first: INDEX.md must stay the newest file.
+# R49: KNOWLEDGE keywords (at most 5, validate.sh warns) go into the loaded KNOWLEDGE/INDEX.md too, so an agent
+# matches a task worded differently from the summary; INDEX.full.md carries them for memory-find.sh --knowledge.
+# MEMORY keywords stay search-only (R35). Written first: INDEX.md must stay the newest file.
 build_docs KNOWLEDGE "Search catalogue — **do not load**; search it with \`scripts/memory-find.sh --knowledge <keywords>\`." KNOWLEDGE/INDEX.full.md
-build_docs KNOWLEDGE "**Load at session start.** Read a doc only on summary match. \`[CORE]\` = always loaded." KNOWLEDGE/INDEX.md nokw
+build_docs KNOWLEDGE "**Load at session start.** Read a doc only on summary or \`[kw: …]\` match. \`[CORE]\` = always loaded." KNOWLEDGE/INDEX.md
 # MEMORY is two-tier: INDEX.full.md (every finding's summary, never loaded at init, searched via
 # scripts/memory-find.sh) and a tiny INDEX.md (slug map + promotion candidates) that is loaded.
 # Full is written first so INDEX.md ends up the newest file (validate.sh freshness check).
@@ -148,13 +142,13 @@ build_memory_stub () {
     echo "> DERIVED. Rebuilt: ${DATE}. Run \`./scripts/rebuild-index.sh\`.${STAMP} Full catalogue: \`MEMORY/INDEX.full.md\` (never load whole)."; echo
     echo "**What this is:** dated findings (gotchas, fixes, quirks) too narrow for KNOWLEDGE. Only this slug map is loaded at init."
     echo "**When to look:** before investigating a symptom, or when the user says \"again\", \"still\", \"back\", \"used to work\"; and after KNOWLEDGE didn't answer."
-    echo "**How:** \`scripts/memory-find.sh <keyword> [keyword…]\` (case-insensitive, all keywords must match, max 15 hits; \`[ARCHIVE]\` slugs only with \`--all\`) → open a finding only on summary match. Never \`cat\` the full index."
+    echo "**How:** \`scripts/memory-find.sh <keyword> [keyword…]\` (case-insensitive, ranked: docs holding every keyword in their index line or body first, max 15 hits; \`[ARCHIVE]\` slugs only with \`--all\`) → open a finding only on summary match. Never \`cat\` the full index."
     echo; echo "## Slugs"
     local any=0
     for d in MEMORY/*/; do
       [ -d "$d" ] || continue                 # no slug folders: the glob stays literal
       any=1
-      slug=$(basename "$d")
+      slug=${d%/}; slug=${slug##*/}
       n=$(find "$d" -type f -name '*.md' | wc -l | tr -d ' ')
       blurb=$(awk -F'\t' -v s="$slug" '$1==s{print $2}' MEMORY/SLUGS.tsv 2>/dev/null)
       [ -n "$blurb" ] || { echo "WARN: MEMORY/SLUGS.tsv has no row for '${slug}'" >&2; blurb="(no description — add a row to MEMORY/SLUGS.tsv)"; }

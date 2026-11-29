@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # summary: Bumps the context system's VERSION, prepends a CHANGELOG.md entry, restamps the bootstrap prompt title and rewrites the system-file hash manifest (--restamp: only the last two); run by hand after changing any system file.
+# version: 3.3.2
 # Usage: bump-version.sh <major|minor|patch|X.Y.Z> "<changelog line>"
 #        bump-version.sh --restamp      (keep the version; refresh the prompt title and manifest, e.g. for a copy of the system made for another install)
 # The version covers the files that travel between installs (R20-R23): the
@@ -7,6 +8,8 @@
 # prompt. Docs, findings and skills are content: git alone versions those.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[ -f scripts/lib.sh ] || { echo "ERROR: scripts/lib.sh is missing: copy the whole scripts/ folder" >&2; exit 2; }
+. scripts/lib.sh
 restamp=0
 if [ "${1:-}" = "--restamp" ] && [ $# -eq 1 ]; then restamp=1; how=restamp; msg=""
 else
@@ -53,15 +56,28 @@ if [ -n "$BOOT" ]; then
     && cat "$BOOT.tmp" > "$BOOT" && rm -f "$BOOT.tmp"      # cat, not mv: keeps the file's mode and any symlink to it
 fi
 
+# R56: every script carries "# version: X.Y.Z" under its summary line, so a copied script says which system it
+# came from. Rewritten here, before the manifest hashes the scripts.
+for f in scripts/*.sh SKILLS/meta/*/scripts/*.sh; do
+  [ -f "$f" ] || continue
+  awk -v v="$new" '
+    NR <= 4 && /^# version: / { if (!done) print "# version: " v; done = 1; next }
+    NR == 2 && !done && !/^# summary:/ { print "# version: " v; done = 1 }   # R59: no summary line: under the shebang
+    { print }
+    NR == 2 && !done && /^# summary:/ { print "# version: " v; done = 1 }
+    END { if (!done) print "# version: " v }' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm -f "$f.tmp"   # cat: keeps the mode
+done
+
 # Manifest: hash + path of every system file. validate.sh warns when one drifts from it (R22).
-{
-  ls scripts/*.sh
-  for f in KNOWLEDGE/SKILL.md MEMORY/SKILL.md SKILLS/SKILL.md REQUIREMENTS.md; do [ -f "$f" ] && echo "$f"; done
-  [ -n "$BOOT" ] && echo "MAIN_PROMPT.md"
-} | LC_ALL=C sort | while IFS= read -r f; do
-  src=$f; [ "$f" = MAIN_PROMPT.md ] && src=$BOOT   # the prompt sits in the root or beside it; the manifest names it the same either way (R22)
-  printf '%s  %s\n' "$(shasum -a 256 < "$src" | cut -d' ' -f1)" "$f"
-done > scripts/.system-manifest
+# One hash run for all of them (it was one shasum, a Perl start, per file); sha256sum prints in argument order.
+names=(); srcs=()
+while IFS= read -r f; do
+  names+=("$f"); if [ "$f" = MAIN_PROMPT.md ]; then srcs+=("$BOOT"); else srcs+=("$f"); fi   # the prompt may sit beside the root (R22)
+done < <({ ls scripts/*.sh
+           for f in KNOWLEDGE/SKILL.md MEMORY/SKILL.md SKILLS/SKILL.md REQUIREMENTS.md; do [ -f "$f" ] && echo "$f"; done
+           if [ -n "$BOOT" ]; then echo "MAIN_PROMPT.md"; fi; } | LC_ALL=C sort)
+i=0
+ac_sha256 -- "${srcs[@]}" | while read -r h _; do printf '%s  %s\n' "$h" "${names[$i]}"; i=$((i + 1)); done > scripts/.system-manifest
 
 echo "version ${cur:-none} -> $new ($(wc -l < scripts/.system-manifest | tr -d ' ') system files in scripts/.system-manifest)"
 echo "run scripts/rebuild-index.sh to restamp the indexes"

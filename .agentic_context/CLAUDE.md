@@ -1,1 +1,0 @@
-Check `AGENTS.md`

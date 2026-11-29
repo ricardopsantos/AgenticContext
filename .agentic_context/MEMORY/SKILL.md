@@ -7,7 +7,8 @@ description: Persistent store for session-learned facts that don't belong in act
 Session findings, written at discovery, consulted on demand. Never loaded upfront.
 ## Discovery
 - Two tiers, both derived. **`MEMORY/INDEX.md`** (loaded at init) is a slug map: folder, finding count, scope (from `MEMORY/SLUGS.tsv`) and `[PROMOTE?]` entries. **`MEMORY/INDEX.full.md`** holds every finding's `> summary:` line and is never loaded whole.
-- Search with `scripts/memory-find.sh <kw…>` (AND, case-insensitive, max 15 hits) when KNOWLEDGE didn't answer or before investigating a symptom; open a finding only on summary match. No index line matches → it searches the finding bodies and marks those hits `[body]`.
+- Search with `scripts/memory-find.sh <kw…>` (ranked, case-insensitive, max 15 hits) when KNOWLEDGE didn't answer or before investigating a symptom; open a finding only on summary match. Index lines and bodies are searched together: a hit found only in the body is marked `[body]` (add a `> keywords:` line), and with 3+ keywords one missing a word is marked `[partial: -word]`.
+- Few or wrong hits for a question worded in your own terms: add `--semantic` (local embeddings merged with the keyword ranking, ~0.4 s; R62). It says so when this machine lacks the model.
 - A slug whose `SLUGS.tsv` description starts with `[ARCHIVE]` (bulk history) is skipped unless you pass `--all`; the output says how many hits were hidden.
 - New `MEMORY/<slug>/` folder → in the same step run `scripts/set-slug.sh <slug> "<one-line description>"` (it keeps `MEMORY/SLUGS.tsv` sorted and tab-clean; rebuild and validate warn if the row is missing).
 ## Write when
@@ -16,7 +17,7 @@ Non-obvious + will recur + too narrow for KNOWLEDGE. Never: official-doc facts, 
 ```
 # <Topic>
 > summary: <finding + why it matters>
-> keywords: <term>, <term>, "<exact error text>"   (words a future search would use that the summary lacks)
+> keywords: <term>, <term>, "<exact error text>"   (required on new findings, at most 10 terms / 150 characters, R49: words a future search would use that the summary lacks; re-read them when you edit the finding)
 
 **Discovered:** YYYY-MM-DD
 **Context:** <where found>
