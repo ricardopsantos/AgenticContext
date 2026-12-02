@@ -1,6 +1,6 @@
 # KNOWLEDGE — Index
 
-> DERIVED from each doc's `> summary:` line. Rebuilt: 2026-11-29. Run `./scripts/rebuild-index.sh`. System v3.3.3.
+> DERIVED from each doc's `> summary:` line. Rebuilt: 2026-12-02. Run `./scripts/rebuild-index.sh`. System v3.8.0.
 > `(~N tok)` = estimated context cost to open that doc (size ÷ 4).
 
 Search catalogue — **do not load**; search it with `scripts/memory-find.sh --knowledge <keywords>`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Read-only integrity check of KNOWLEDGE/MEMORY/SKILLS (summaries, strays, index freshness); run at session start and after edits.
-# version: 3.3.3
+# version: 3.8.0
 # Integrity check (does NOT modify anything). Run it on init or any time.
 # Flags: docs missing/empty/multi-line `> summary:`, skills missing `description:`,
 #        stray files the index script can't see, and indexes older than their content.
@@ -227,7 +227,7 @@ done
 # (scratch logs, scripts) gets committed and loaded by nobody (R5).
 for f in *; do
   case "$f" in
-    AGENTS.md|CLAUDE.md|MAIN_PROMPT.md|README.md|REFERENCE.md|REQUIREMENTS.md|CHANGELOG.md|VERSION|LICENSE|KNOWLEDGE|MEMORY|SKILLS|POLICIES|scripts|eval|models) continue ;;
+    AGENTS.md|CLAUDE.md|MAIN_PROMPT.md|README.md|REFERENCE.md|REQUIREMENTS.md|PROTOCOL.md|CHANGELOG.md|VERSION|LICENSE|KNOWLEDGE|MEMORY|SKILLS|POLICIES|scripts|eval|models) continue ;;
   esac
   echo "  STRAY (unexpected entry at context root): $f"; fail=1
 done

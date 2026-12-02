@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Shared one-pass scanners for rebuild-index.sh and validate.sh (header fields and summary/body hashes for many docs in a few processes); sourced, never run.
-# version: 3.3.3
+# version: 3.8.0
 # Why this exists (R31): the scripts used to start ~10 processes per doc. At
 # ~700 docs that made rebuild + validate take ~80 s of every session bootstrap.
 # Both scanners read file paths on stdin (one per line, relative to the root).
@@ -122,3 +122,20 @@ ac_domains () {
     esac
   done
 }
+
+# R72: the files a session reads at start, kept in this one place for bootstrap.sh, stats.sh and
+# show-context.sh. All run from the context root and print paths relative to it.
+# The bootstrap prompt: MAIN_PROMPT.md inside the root (every installer puts it there), else beside it,
+# else a context.md beside the root (an instance kept as a subfolder of a repo that holds the prompt at its
+# top). Inside first, so an unrelated project file is never picked (R22).
+ac_boot_prompt () {
+  local c
+  for c in MAIN_PROMPT.md ../MAIN_PROMPT.md ../context.md; do [ -f "$c" ] && { echo "$c"; return; }; done
+  return 0
+}
+# POLICIES/*.md in byte order of their names (R34, R45): the same on every machine, whatever its locale.
+ac_policy_files () ( LC_ALL=C; export LC_ALL; for f in POLICIES/*.md; do [ -f "$f" ] && echo "$f"; done; true )
+# Each folder's SKILL.md and INDEX.md, listed even when absent so the callers can say MISSING.
+ac_folder_files () { local d; for d in KNOWLEDGE MEMORY SKILLS; do printf '%s\n' "$d/SKILL.md" "$d/INDEX.md"; done; }
+# [CORE] KNOWLEDGE docs, named by the index. R60: the tag starts the summary; a mention elsewhere is not one.
+ac_core_files () { grep -F '` — [CORE]' KNOWLEDGE/INDEX.md 2>/dev/null | sed -n 's/^- `\([^`]*\)`.*/KNOWLEDGE\/\1/p'; return 0; }

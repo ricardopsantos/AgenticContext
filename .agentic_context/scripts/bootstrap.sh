@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: One-call session bootstrap: pulls the repo, rebuilds and validates the indexes, lists the files to read and open handoffs, then prints the stats (rebuild and validate reused when nothing changed today, R52); run once at session start.
-# version: 3.3.3
+# version: 3.8.0
 # Usage: bootstrap.sh [--no-pull] [--rebuild]
 # Pull safety (R36): pulls only when the context is its own repo (the folder is
 # the repo root) or when a .sync-repo file at the context root opts in. A
@@ -72,15 +72,11 @@ else
 fi
 
 echo; echo "== READ NEXT (one parallel batch) =="
-# POLICIES/*.md: the rules (R34), read in byte order of their names (R45): the same on every machine, whatever its
-# locale, so a user picks the order with prefixes (10_x.md, 90_y.md). The subshell keeps LC_ALL=C to the glob.
-policies=$(LC_ALL=C; export LC_ALL; for f in POLICIES/*.md; do [ -f "$f" ] && echo "$f"; done; true)
-[ -z "$policies" ] || printf '%s\n' "$policies" | while IFS= read -r f; do echo "$ROOT/$f"; done
-for f in KNOWLEDGE/SKILL.md KNOWLEDGE/INDEX.md MEMORY/SKILL.md MEMORY/INDEX.md SKILLS/SKILL.md SKILLS/INDEX.md; do
-  [ -f "$f" ] && echo "$ROOT/$f"
-done
-grep -F '` — [CORE]' KNOWLEDGE/INDEX.md 2>/dev/null |   # R60: the tag starts the summary; a mention elsewhere is not one
-  sed -n 's/^- `\([^`]*\)`.*/\1/p' | while IFS= read -r f; do echo "$ROOT/KNOWLEDGE/$f  [CORE]"; done
+# The list and its order come from lib.sh (R72), shared with stats.sh and show-context.sh.
+. scripts/lib.sh
+{ ac_policy_files; ac_folder_files | while IFS= read -r f; do [ -f "$f" ] && echo "$f"; done; } |
+  while IFS= read -r f; do echo "$ROOT/$f"; done
+ac_core_files | while IFS= read -r f; do echo "$ROOT/$f  [CORE]"; done
 
 # Open handoffs: unfinished work a previous session wrote down before going cold.
 if [ -d MEMORY/handoff ]; then

@@ -8,7 +8,8 @@ Session findings, written at discovery, consulted on demand. Never loaded upfron
 ## Discovery
 - Two tiers, both derived. **`MEMORY/INDEX.md`** (loaded at init) is a slug map: folder, finding count, scope (from `MEMORY/SLUGS.tsv`) and `[PROMOTE?]` entries. **`MEMORY/INDEX.full.md`** holds every finding's `> summary:` line and is never loaded whole.
 - Search with `scripts/memory-find.sh <kw…>` (ranked, case-insensitive, max 15 hits) when KNOWLEDGE didn't answer or before investigating a symptom; open a finding only on summary match. Index lines and bodies are searched together: a hit found only in the body is marked `[body]` (add a `> keywords:` line), and with 3+ keywords one missing a word is marked `[partial: -word]`.
-- Few or wrong hits for a question worded in your own terms: add `--semantic` (local embeddings merged with the keyword ranking, ~0.4 s; R62). It says so when this machine lacks the model.
+- A second ranking: `--bm25` lists docs holding any of the words (rare words and short docs first; R74). Try it when the default finds nothing useful.
+- Where semantic search is installed it is part of every search (R75): hits tagged `[semantic]` were found by meaning only and may be unrelated. `--no-semantic` gives keywords alone.
 - A slug whose `SLUGS.tsv` description starts with `[ARCHIVE]` (bulk history) is skipped unless you pass `--all`; the output says how many hits were hidden.
 - New `MEMORY/<slug>/` folder → in the same step run `scripts/set-slug.sh <slug> "<one-line description>"` (it keeps `MEMORY/SLUGS.tsv` sorted and tab-clean; rebuild and validate warn if the row is missing).
 ## Write when
@@ -22,13 +23,14 @@ Non-obvious + will recur + too narrow for KNOWLEDGE. Never: official-doc facts, 
 **Discovered:** YYYY-MM-DD
 **Context:** <where found>
 **Used in:** <domain>, <domain>
+**Basis:** verified | observed | inferred      (optional, pick one: tested it / saw it happen / concluded it without checking)
 **Verify-by:** YYYY-MM-DD      (optional: a volatile fact, e.g. a port, host or URL, to re-check by then)
 **Superseded-by:** <file>      (only on a [STALE — superseded…] finding)
 **Corrects:** <file>           (only on the replacing finding: back-link)
 
 ## Finding / ## Details / ## Caveats
 ```
-Summary: one line, at most 300 characters (`validate.sh` warns); detail goes in the body. `Used in` starts absent; add it the first time the finding answers a task. `Superseded-by` / `Corrects` are optional and appear only on a supersede pair (below). Once `Verify-by` has passed, `validate.sh` warns until you re-check the fact and move the date, or mark the finding `[STALE`. A `[body]` search hit means the summary missed the words used: add them to its `> keywords:` line (the search prints one ready to paste). Keywords are searched, never loaded; keep them ≤150 characters. Older findings may still use a `**Keywords:**` body line; it works the same.
+Summary: one line, at most 300 characters (`validate.sh` warns); detail goes in the body. `Used in` starts absent; add it the first time the finding answers a task. `Basis` is optional and never required; treat an `inferred` finding as a claim to check before relying on it. `Superseded-by` / `Corrects` are optional and appear only on a supersede pair (below). Once `Verify-by` has passed, `validate.sh` warns until you re-check the fact and move the date, or mark the finding `[STALE`. A `[body]` search hit means the summary missed the words used: add them to its `> keywords:` line (the search prints one ready to paste). Keywords are searched, never loaded; keep them ≤150 characters. Older findings may still use a `**Keywords:**` body line; it works the same.
 After writing/superseding, run `./scripts/rebuild-index.sh`.
 ## Usage tracking (feeds promotion)
 - When a finding answers a task, run `scripts/mark-used.sh <finding> <domain>` (it creates or extends the `**Used in:**` line, never duplicating; prefer an existing SKILLS category or MEMORY group name so domains stay consistent), then rebuild.

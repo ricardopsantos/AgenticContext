@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Tests every script requirement except the stats ones (R1-R10, R14-R32, R42: index, search, slugs, validate, versioning, bootstrap, mark-used) against throwaway context trees; run by hand.
-# version: 3.3.3
+# version: 3.8.0
 # Tests REQUIREMENTS.md R1-R4,R7 for rebuild-index.sh and R5,R6 for validate.sh.
 # Builds a throwaway context tree in $TMPDIR so the real KNOWLEDGE/MEMORY/SKILLS
 # are never touched, runs the real script against it, and asserts on the output.
@@ -19,6 +19,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 AGENTIC_USAGE_LOG=$(mktemp); export AGENTIC_USAGE_LOG   # R58: no test search lands in the real usage log
 XDG_CACHE_HOME=$(mktemp -d); export XDG_CACHE_HOME   # R52: bootstrap stamps never touch the real ~/.cache
 pass=0; fail=0
+export AGENTIC_SEMANTIC=0   # R75: the keyword tests give the same result on every machine; R62 and R75 turn it on
 unset AC_LOCKED   # a lock held by the calling shell would let the R37 waits pass straight through
 
 check () { # check <description> <condition-result>
@@ -498,7 +499,7 @@ rm -f "$w2/SKILLS/linked"; rm -rf "$sh2"; run2 ./scripts/rebuild-index.sh >/dev/
 cp "$w2/MAIN_PROMPT.md" "$w2/MAIN_PROMPT.bak"; printf 'Read `HANDOFF-2.md`.\n' >> "$w2/MAIN_PROMPT.md"; touch "$w2/HANDOFF-2.md"
 out=$(run2 ./scripts/stats.sh); printf '%s\n' "$out" | grep -q 'WARNING.*HANDOFF-2.md'; check "R13 drift check names root files with digits and hyphens" $?
 mv "$w2/MAIN_PROMPT.bak" "$w2/MAIN_PROMPT.md"; rm -f "$w2/HANDOFF-2.md"
-w6=$(mktemp -d); mkdir -p "$w6"/{KNOWLEDGE,MEMORY,SKILLS,scripts}; cp "$SCRIPT_DIR/stats.sh" "$w6/scripts/"
+w6=$(mktemp -d); mkdir -p "$w6"/{KNOWLEDGE,MEMORY,SKILLS,scripts}; cp "$SCRIPT_DIR/stats.sh" "$SCRIPT_DIR/lib.sh" "$w6/scripts/"
 [ -z "$( cd "$w6" && ./scripts/stats.sh 2>&1 >/dev/null )" ]; check "R13 stats on a bare install writes nothing to stderr" $?; rm -rf "$w6"
 # Lock (R37): keyed by context, so one held elsewhere does not let this one through; a crashed lock is taken over;
 # a waiter outlasts the 120 s stale age; set-slug takes it.
@@ -517,7 +518,7 @@ printf '# p\n> summary: percent name\n\nb\n' > "$w2/KNOWLEDGE/fam/50%off.md"; ru
 check "R31 a doc with % in its name is hashed under its real path" $?
 rm -f "$w2/KNOWLEDGE/fam/50%off.md"; run2 ./scripts/rebuild-index.sh >/dev/null 2>&1
 # stats: a prompt kept beside the root (../MAIN_PROMPT.md, R22) is counted at bootstrap.
-w7=$(mktemp -d); mkdir -p "$w7/ctx"/{KNOWLEDGE,MEMORY,SKILLS,scripts}; cp "$SCRIPT_DIR/stats.sh" "$w7/ctx/scripts/"; echo '# P' > "$w7/MAIN_PROMPT.md"
+w7=$(mktemp -d); mkdir -p "$w7/ctx"/{KNOWLEDGE,MEMORY,SKILLS,scripts}; cp "$SCRIPT_DIR/stats.sh" "$SCRIPT_DIR/lib.sh" "$w7/ctx/scripts/"; echo '# P' > "$w7/MAIN_PROMPT.md"
 out=$( cd "$w7/ctx" && ./scripts/stats.sh 2>&1 ); printf '%s\n' "$out" | grep -q ' MAIN_PROMPT.md$'
 check "R11 stats counts a MAIN_PROMPT.md kept beside the root" $?; rm -rf "$w7"
 # R22 — the manifest check hashes every file in one call; a file gone from the middle must not shift which file is blamed.
@@ -829,6 +830,119 @@ rm -rf "$w4"
 
 # R68 — bootstrap ages out cache files untouched for 60 days and keeps recent ones.
 grep -q 'find "$sdir" -maxdepth 1 -type f -mtime +60 -delete' "$SCRIPT_DIR/bootstrap.sh"; check "R68 bootstrap prunes cache files older than 60 days" $?
+
+# R71 — the optional 'Basis:' line: documented in the MEMORY template; validate accepts a finding with or without it.
+w5=$(mktemp -d); mkdir -p "$w5/MEMORY/s" "$w5/KNOWLEDGE" "$w5/SKILLS" "$w5/POLICIES" "$w5/scripts"; cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR/.system-manifest" "$w5/scripts/"
+printf 's\tx\n' > "$w5/MEMORY/SLUGS.tsv"
+printf '# A\n> summary: with a basis\n> keywords: a\n\n**Basis:** inferred\n' > "$w5/MEMORY/s/20990101_000000_a.md"
+printf '# B\n> summary: without one\n> keywords: b\n' > "$w5/MEMORY/s/20990101_000001_b.md"
+( cd "$w5" && ./scripts/rebuild-index.sh >/dev/null 2>&1 ); out=$( cd "$w5" && ./scripts/validate.sh 2>&1 )
+! printf '%s\n' "$out" | grep -q 'Basis' && ! printf '%s\n' "$out" | grep -qE '2099010[0-9_]+[ab]\.md'
+check "R71 validate neither requires nor flags 'Basis:'" $?
+grep -qF '**Basis:** verified | observed | inferred' "$SCRIPT_DIR/../MEMORY/SKILL.md"; check "R71 the MEMORY template documents 'Basis:'" $?
+rm -rf "$w5"
+
+# R73 — the protocol page: one page, all operations and markers, and its example document works as written.
+proto="$SCRIPT_DIR/../PROTOCOL.md"
+[ -f "$proto" ] && [ "$(wc -l < "$proto")" -le 90 ]; check "R73 PROTOCOL.md exists and is one page (90 lines at most)" $?
+miss=""; for t in Discover Read Search Capture Revise Retire Reconcile; do grep -qF "| **$t** |" "$proto" || miss="$miss $t"; done
+[ -z "$miss" ]; check "R73 PROTOCOL.md defines all seven operations$miss" $?
+miss=""; for t in '> summary:' '> keywords:' '**Used in:**' '**Basis:**' '**Verify-by:**' '**Superseded-by:**' '**Corrects:**' '[CORE]' '[STALE' '[PROMOTE?' '[REVIEWED' '[ARCHIVE]' 'SLUGS.tsv'; do grep -qF -- "$t" "$proto" || miss="$miss $t"; done
+[ -z "$miss" ]; check "R73 PROTOCOL.md names every field and marker the scripts read$miss" $?
+w8=$(mktemp -d); mkdir -p "$w8/MEMORY/s" "$w8/KNOWLEDGE" "$w8/SKILLS" "$w8/POLICIES" "$w8/scripts"; cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR/.system-manifest" "$w8/scripts/"; printf '# p\n' > "$w8/POLICIES/P.md"
+printf 's\tx\n' > "$w8/MEMORY/SLUGS.tsv"; sed -n '/^```md$/,/^```$/p' "$proto" | sed '1d;$d' > "$w8/MEMORY/s/20990101_000000_example.md"
+( cd "$w8" && ./scripts/rebuild-index.sh >/dev/null 2>&1 ); out=$( cd "$w8" && ./scripts/validate.sh 2>&1 ); r=$?
+[ "$r" -eq 0 ] && ! printf '%s\n' "$out" | grep -q '20990101_000000_example'; check "R73 the example document validates with no warning" $?
+( cd "$w8" && ./scripts/memory-find.sh "max connections reached" ) | grep -q '20990101_000000_example.md'; check "R73 the example document is found by its keywords" $?
+rm -rf "$w8"
+grep -q 'REQUIREMENTS.md PROTOCOL.md' "$SCRIPT_DIR/bump-version.sh"; check "R73 PROTOCOL.md is hashed as a system file" $?
+
+# R74 — --bm25: a second ranking beside the default one, which it leaves as it was.
+w9=$(mktemp -d); mkdir -p "$w9/MEMORY/s" "$w9/MEMORY/old" "$w9/KNOWLEDGE/f" "$w9/SKILLS" "$w9/POLICIES" "$w9/scripts"; cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR/.system-manifest" "$w9/scripts/"
+printf 's\tx\nold\t[ARCHIVE] bulk\n' > "$w9/MEMORY/SLUGS.tsv"
+doc9 () { printf '# %s\n> summary: %s\n\n%s\n' "$2" "$3" "$4" > "$w9/$1"; }
+doc9 MEMORY/s/20990101_000000_sum.md  A 'the zeppelin leaks' 'text'
+doc9 MEMORY/s/20990101_000001_body.md B 'another thing' 'one zeppelin here'
+doc9 MEMORY/s/20990101_000002_both.md C 'nothing' 'common walrus'
+doc9 MEMORY/s/20990101_000003_c.md    D 'nothing else' 'common'
+doc9 MEMORY/s/20990101_000004_d.md    E 'nothing more' 'common'
+doc9 MEMORY/s/20990101_000005_old.md  F '[STALE — superseded] the zeppelin leaks' 'text'
+doc9 MEMORY/old/20990101_000006_a.md  G 'archived zeppelin' 'text'
+doc9 KNOWLEDGE/f/K.md                 K 'giraffe reference' 'text'
+( cd "$w9" && ./scripts/rebuild-index.sh >/dev/null 2>&1 )
+f9 () { ( cd "$w9" && ./scripts/memory-find.sh "$@" 2>&1 ); }
+paths () { sed -n 's/^- `\([^`]*\)`.*/\1/p'; }
+r=$(f9 --bm25 zeppelin | paths)
+[ "$(sed -n 1p <<<"$r")" = s/20990101_000000_sum.md ] && grep -q 000001_body <<<"$r"; check "R74 a summary hit ranks above a body-only hit" $?
+[ "$(tail -n 1 <<<"$r")" != s/20990101_000000_sum.md ] && [ "$(grep -n 000005_old <<<"$r" | cut -d: -f1)" -gt "$(grep -n 000000_sum <<<"$r" | cut -d: -f1)" ]; check "R74 a STALE finding ranks under the live one" $?
+[ "$(f9 --bm25 common walrus | paths | sed -n 1p)" = s/20990101_000002_both.md ]; check "R74 the doc with the rare word ranks first" $?
+f9 --bm25 common walrus | grep -q '000003_c.md` — \[partial: -walrus\]'; check "R74 a doc with one of two words is listed, tagged partial" $?
+! f9 common walrus | grep -q 000003_c; check "R74 the default search is unchanged (no one-of-two partial)" $?
+out=$(f9 --bm25 zeppelin); ! grep -q 'old/' <<<"$(paths <<<"$out")" && grep -q '+1 in archive slugs' <<<"$out"; check "R74 archive slugs stay hidden and are counted" $?
+f9 --bm25 --all zeppelin | grep -q 'old/20990101_000006_a.md'; check "R74 --all includes them" $?
+f9 --bm25 --knowledge giraffe | grep -q 'f/K.md'; check "R74 --bm25 searches KNOWLEDGE too" $?
+out=$(f9 --bm25 zepelin); grep -q 'searched "zeppelin" instead' <<<"$out" && grep -q '000000_sum.md' <<<"$out"; check "R74 a one-character typo is corrected under --bm25 too" $?
+f9 --bm25 qqqzzzy | grep -q 'no findings match'; check "R74 no match is said so" $?
+f9 --bm25 --strict zeppelin >/dev/null; a=$?; f9 --bm25 --semantic zeppelin >/dev/null; [ $? -eq 2 ] && [ "$a" -eq 2 ]; check "R74 --bm25 refuses --strict and --semantic" $?
+rm -rf "$w9"
+
+# R75 — search by meaning is part of the default search where installed. R76 — matching fixes.
+w10=$(mktemp -d); mkdir -p "$w10/MEMORY/s" "$w10/KNOWLEDGE" "$w10/SKILLS" "$w10/POLICIES" "$w10/scripts" "$w10/models"; cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR/.system-manifest" "$w10/scripts/"; printf '# p\n' > "$w10/POLICIES/P.md"
+printf 's\tx\n' > "$w10/MEMORY/SLUGS.tsv"
+doc10 () { printf '# T\n> summary: %s\n\n%s\n' "$2" "$3" > "$w10/MEMORY/s/$1.md"; }
+doc10 20990101_000000_a 'a zebra crossing' 'text'
+doc10 20990101_000001_b 'wallpaper glue' 'text'
+doc10 20990101_000002_c 'AÇÃO imediata' 'text'
+doc10 20990101_000003_d 'only apipi and pipipi here' 'aaa'
+doc10 20990101_000004_e 'a real pi board' 'aa'
+( cd "$w10" && ./scripts/rebuild-index.sh >/dev/null 2>&1 )
+lg="$w10.log"
+f10 () { ( cd "$w10" && env -u AGENTIC_SEMANTIC XDG_CACHE_HOME="$w10.xc" AGENTIC_USAGE_LOG="$lg" ./scripts/memory-find.sh "$@" 2>&1 ); }
+out=$(f10 zebra); grep -q '000000_a' <<<"$out" && ! grep -q 'semantic' <<<"$out"; check "R75 without a model the default search is keyword only and says nothing" $?
+if [ -f "$SCRIPT_DIR/semantic.sh" ] && python3 -c 'import numpy' 2>/dev/null; then
+  cat > "$w10/fake-embed" <<'FE'
+#!/usr/bin/env python3
+import json, sys
+a = sys.argv; f = a[a.index("-f") + 1]; sep = a[a.index("--embd-separator") + 1]
+out = []
+for t in open(f).read().split(sep):
+    t = t.lower(); v = [0.0] * 384; v[1] = 1.0
+    if "zebra" in t or "horse" in t: v[0] = 3.0
+    out.append(v)
+print(json.dumps(out))
+FE
+  chmod +x "$w10/fake-embed"; echo "$w10/fake-embed" > "$w10/models/.embed-bin"; : > "$w10/models/bge-small-en-v1.5-f16.gguf"
+  out=$(f10 horse); grep -q '000000_a.md` — \[semantic\]' <<<"$out"; check "R75 the default search finds a doc by meaning" $?
+  grep -q 'no keyword match' <<<"$out"; check "R75 hits by meaning alone are announced as such" $?
+  [ "$(tail -n 1 "$lg" | cut -f3,4)" = "$(printf '0\tnone')" ]; check "R75 the log keeps the keyword outcome (no hit), not the semantic one" $?
+  ! f10 --no-semantic horse | grep -q 000000_a; check "R75 --no-semantic is the keyword search" $?
+  ! ( cd "$w10" && AGENTIC_SEMANTIC=0 XDG_CACHE_HOME="$w10.xc" ./scripts/memory-find.sh horse 2>&1 ) | grep -q 000000_a; check "R75 AGENTIC_SEMANTIC=0 turns it off" $?
+  ! f10 --bm25 horse | grep -q 'semantic' && ! f10 --strict horse | grep -q 'semantic'; check "R75 --bm25 and --strict stay keyword only" $?
+  # R77: a first answer cut short is asked again; one that is always cut short is reported.
+  printf '#!/usr/bin/env bash\nif [ ! -e "%s.once" ]; then : > "%s.once"; printf "[[0.1,"; else exec "%s" "$@"; fi\n' "$w10/cut" "$w10/cut" "$w10/fake-embed" > "$w10/cut"; chmod +x "$w10/cut"; echo "$w10/cut" > "$w10/models/.embed-bin"; rm -rf "$w10.xc"
+  out=$(f10 horse); grep -q '000000_a.md` — \[semantic\]' <<<"$out"; check "R77 a cut-off embedding answer is asked again" $?
+  printf '#!/usr/bin/env bash\nprintf "[[0.1,"\n' > "$w10/cut"; out=$(f10 zebra); grep -q 'incomplete output 3 times' <<<"$out" && grep -q '000000_a' <<<"$out"; check "R77 an answer that stays cut off is reported, keyword hits kept" $?
+  echo /nonexistent > "$w10/models/.embed-bin"; out=$(f10 zebra); grep -q 'semantic search unavailable' <<<"$out" && grep -q '000000_a' <<<"$out"; check "R75 an installed but broken semantic search is reported, keyword hits kept" $?
+  rm -f "$w10/models/.embed-bin" "$w10/models/bge-small-en-v1.5-f16.gguf"
+else echo "  skip R75 merge tests (no semantic.sh or numpy)"; fi
+for m in --no-semantic --bm25; do
+  out=$(f10 $m pi); grep -q '000004_e' <<<"$out" && ! grep -q '000003_d' <<<"$out"; check "R76 $m: a short word does not match inside longer, overlapping text" $?
+  ! f10 $m aa | grep -q '000003_d'; check "R76 $m: 'aa' does not match 'aaa'" $?
+  out=$(f10 $m ação); grep -q '000002_c.md` — AÇÃO' <<<"$out"; check "R76 $m: accented capitals match, as an index-line hit" $?
+done
+mkdir -p "$w10/eval"; printf 'k\tzebra\ts/20990101_000000_a.md\n' > "$w10/eval/memory-queries.tsv"
+( cd "$w10" && ./scripts/evaluate-memory.sh --bm25 --semantic >/dev/null 2>&1 ); [ $? -eq 2 ]; check "R76 evaluate-memory fails on a refused option instead of scoring 0%" $?
+rm -rf "$w10" "$w10.xc" "$lg"
+
+# R78 — the boot prompt tells the agent the protocol exists, without loading it at start.
+p78=$(cd "$SCRIPT_DIR/.." && . ./scripts/lib.sh && ac_boot_prompt)
+[ -n "$p78" ] && ( cd "$SCRIPT_DIR/.." && grep -q '<root>/PROTOCOL.md' "$p78" && ! { . ./scripts/lib.sh; ac_core_files; ac_policy_files; ac_folder_files; } | grep -q 'PROTOCOL' )
+check "R78 the boot prompt points to PROTOCOL.md and it is not loaded at start" $?
+
+# R79 — the scripts pass shellcheck at error level, as the public CI requires.
+if command -v shellcheck >/dev/null 2>&1; then
+  ( cd "$SCRIPT_DIR" && shellcheck -S error ./*.sh ); check "R79 the scripts pass shellcheck -S error" $?
+else echo "  skip R79 (no shellcheck here)"; fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

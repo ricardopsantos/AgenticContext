@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Regenerates the KNOWLEDGE, MEMORY (slim INDEX.md + INDEX.full.md) and SKILLS INDEX.md files from each item's own summary; run by hand after adding or editing a doc.
-# version: 3.3.3
+# version: 3.8.0
 # Regenerates the three INDEX.md files from each item's own summary.
 #   KNOWLEDGE / MEMORY : `> summary:` line inside each .md  (source of truth)
 #   SKILLS             : frontmatter `description:` inside each SKILL.md (native)
@@ -142,7 +142,7 @@ build_memory_stub () {
     echo "> DERIVED. Rebuilt: ${DATE}. Run \`./scripts/rebuild-index.sh\`.${STAMP} Full catalogue: \`MEMORY/INDEX.full.md\` (never load whole)."; echo
     echo "**What this is:** dated findings (gotchas, fixes, quirks) too narrow for KNOWLEDGE. Only this slug map is loaded at init."
     echo "**When to look:** before investigating a symptom, or when the user says \"again\", \"still\", \"back\", \"used to work\"; and after KNOWLEDGE didn't answer."
-    echo "**How:** \`scripts/memory-find.sh <keyword> [keyword…]\` (case-insensitive, ranked: docs holding every keyword in their index line or body first, max 15 hits; \`[ARCHIVE]\` slugs only with \`--all\`) → open a finding only on summary match. Never \`cat\` the full index."
+    echo "**How:** \`scripts/memory-find.sh <keyword> [keyword…]\` (case-insensitive, ranked: docs holding every keyword in their index line or body first, max 15 hits; plus search by meaning where installed; \`[ARCHIVE]\` slugs only with \`--all\`) → open a finding only on summary match. Never \`cat\` the full index."
     echo; echo "## Slugs"
     local any=0
     for d in MEMORY/*/; do

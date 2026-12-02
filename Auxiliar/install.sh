@@ -14,8 +14,8 @@
 #   --fresh        DELETE an existing install and its content, then install from scratch
 #   --dry-run      say what would happen; change nothing
 #   --yes          never prompt; take the defaults
-#   --load <m>     when a session loads the context, written into the project's AGENTS.md line: "ask" (asks y/n
-#                  first, the default), "auto" (on the first message) or "manual" (only when you write "load
+#   --load <m>     when a session loads the context, written into the project's AGENTS.md line: "ask" (never waits:
+#                  no answer means no, "y" loads; the default), "auto" (on the first message) or "manual" (only when you write "load
 #                  context"). Asked on a terminal when AGENTS.md is new; an existing AGENTS.md is never changed.
 #   --semantic / --no-semantic  add (or leave out) the optional semantic search: a 67 MB bundled embedding
 #                  model plus scripts/semantic.sh; needs llama.cpp's llama-embedding and python3 numpy.
@@ -432,6 +432,7 @@ else
   rm -f "$DEST/scripts/semantic.sh"
 fi
 for f in VERSION CHANGELOG.md REQUIREMENTS.md; do cp "$SRC/$f" "$DEST/$f"; done
+[ ! -f "$SRC/PROTOCOL.md" ] || cp "$SRC/PROTOCOL.md" "$DEST/PROTOCOL.md"   # R73: absent in releases before 3.5.0
 chmod +x "$DEST/scripts/"*.sh
 cp "$SRC/KNOWLEDGE/SKILL.md" "$DEST/KNOWLEDGE/SKILL.md"
 cp "$SRC/MEMORY/SKILL.md"    "$DEST/MEMORY/SKILL.md"
@@ -493,7 +494,7 @@ if [ -n "$FROM" ]; then
   # so any root .md that is not a framework file moves there instead of being left behind in the backup.
   for rf in "$FROM"/*.md; do
     [ -f "$rf" ] || continue
-    case "$(basename "$rf")" in AGENTS.md|CLAUDE.md|MAIN_PROMPT.md|README.md|REFERENCE.md|REQUIREMENTS.md|CHANGELOG.md) continue ;; esac
+    case "$(basename "$rf")" in AGENTS.md|CLAUDE.md|MAIN_PROMPT.md|README.md|REFERENCE.md|REQUIREMENTS.md|PROTOCOL.md|CHANGELOG.md) continue ;; esac
     if [ ! -e "$DEST/POLICIES/$(basename "$rf")" ]; then
       cp "$rf" "$DEST/POLICIES/$(basename "$rf")"; echo "  NOTE: $(basename "$rf") from the old root is now POLICIES/$(basename "$rf") (read at every session start)."
     fi
@@ -642,14 +643,14 @@ PROJ="$(dirname "$DEST")"; CTX_NAME="$(basename "$DEST")"
 # MAIN_PROMPT.md is the same for every mode. Asked on a terminal only when the line is about to be created.
 LOAD_GIVEN="$LOAD"
 if [ -z "$LOAD" ] && [ ! -e "$PROJ/AGENTS.md" ] && [ "$ASSUME_YES" -eq 0 ] && [ -r /dev/tty ] && [ -t 1 ]; then
-  printf 'When should a session load the context? [1] ask first  [2] automatically  [3] only when you write "load context"  [1]: ' > /dev/tty
+  printf 'When should a session load the context? [1] when you answer y (never waits)  [2] automatically  [3] only when you write "load context"  [1]: ' > /dev/tty
   IFS= read -r ANS_LOAD < /dev/tty || ANS_LOAD=""
   case "$ANS_LOAD" in 2|auto) LOAD=auto ;; 3|manual) LOAD=manual ;; esac
 fi
 LOAD="${LOAD:-ask}"
 case "$LOAD" in
   auto)   POINTER="Before your first reply in every session, whatever the first message is (even \"hi\"), read \`$CTX_NAME/MAIN_PROMPT.md\` and follow it." ;;
-  ask)    POINTER="Before your first reply in every session, ask \"Load the agentic context? (y/n)\" and wait, doing nothing else first. On yes, read \`$CTX_NAME/MAIN_PROMPT.md\` and follow it, then do what the first message asked; on no, load nothing and say once that its rules are not loaded. A first message that already answers (y, n, \"load context\") needs no question. If nobody can answer (scheduled or headless run, subagent), load without asking." ;;
+  ask)    POINTER="Default: do NOT load the agentic context. Never ask about it, never stop or wait for an answer: a message that does not answer counts as \"n\", so do what it asks at once. Only when the user says so, at any point in the session (\"y\" to the start banner, \"load context\"), read \`$CTX_NAME/MAIN_PROMPT.md\` and follow it, then do any request still pending; a bare \"n\" loads nothing. A scheduled or headless run that needs the context says \"load context\" in its prompt." ;;
   manual) POINTER="Do not load the agentic context on your own. Only when the user writes \"load context\" (or \"load main prompt\", \"load MAIN_PROMPT.md\"), read \`$CTX_NAME/MAIN_PROMPT.md\` and follow it." ;;
 esac
 POINTERS_MADE=""; POINTERS_TODO=""

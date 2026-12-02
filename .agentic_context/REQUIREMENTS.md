@@ -480,11 +480,10 @@ test run leaves nothing in the real ones.
 **R69.** The load mode lives in the project's `AGENTS.md` line, never in the
 bootstrap prompt. Installers take `--load ask|auto|manual` (default `ask`;
 asked on a terminal only when `AGENTS.md` is new; any other value is refused).
-`ask`: ask before reading anything, "no" loads nothing, a run with nobody to
-answer loads. `auto`: load before the first reply. `manual`: load only when the
-user writes "load context". Known limit of `ask`: an agent may not know a run is
-headless (Claude Code `-p` answers with the question and does nothing else,
-seen 2026-11-29), so the docs MUST send scripted runs to `--load auto`. An existing `AGENTS.md` is never changed (an upgrade
+`ask`: MUST NOT ask, stop or wait: no answer means no and the first message is
+done at once; "y" or "load context" loads at any point. `auto`: load before the first reply. `manual`: load only when the
+user writes "load context". A headless run cannot tell that it is one and
+does its task without the context, so the docs MUST send scripted runs to `--load auto`. An existing `AGENTS.md` is never changed (an upgrade
 keeps its mode); with `--load` naming another mode the line to paste is printed.
 
 **R70.** A distribution may leave the model file out (the public release does:
@@ -493,3 +492,66 @@ the old install's copy on an upgrade, else download it from the pinned revision
 named in `models/README.md`, and accept either only when its sha256 matches. A
 failed or wrong download leaves no file, does not fail the install, and is
 reported with how to try again.
+
+**R71.** A MEMORY finding MAY carry `**Basis:** verified | observed | inferred` (tested it, saw it
+happen, concluded it without checking). The line is documented in the template in `MEMORY/SKILL.md`;
+`validate.sh` MUST NOT require it or warn about a finding for having or lacking it.
+
+**R72.** `show-context.sh` MUST print the full text of every file a session reads
+at start, in load order (the bootstrap prompt, `POLICIES/*.md`, each folder's
+`SKILL.md` and `INDEX.md`, the `[CORE]` KNOWLEDGE docs), each under a header with
+its path and estimated tokens, then their total; `--list` prints paths and tokens
+only. `bootstrap.sh`, `stats.sh` and it MUST take that list from one place
+(`lib.sh`). Text not read at start MUST stay out of the total and under its own
+heading: the project's `AGENTS.md` and `CLAUDE.md`, and `~/FOLDER-INDEX.md`, which
+`stats.sh` MUST also show as on demand and not count. It is read-only: no pull, no
+rebuild, nothing written.
+
+**R73.** `PROTOCOL.md` in the context root MUST describe, on one page (90 lines at
+most) and without needing any script, the layout, the document format with every
+field and marker the scripts read, the operations discover, read, search,
+capture, revise, retire and reconcile (input, output, invariants), and the rules
+that always hold. Its example document MUST validate and be found by search as
+written. It is a system file: hashed by `bump-version.sh`, shipped by the
+installers and the publish and sync scripts, and allowed at the context root.
+
+**R74.** `memory-find.sh --bm25` MUST rank by BM25 over four fields (title and
+file path, summary and keywords weigh 3, body 1; k1 1.2, b 0.75), list a doc
+holding any keyword (tagged `[partial: -word]` when one is missing), halve the
+score of a `[STALE` doc, and otherwise keep the default search's output, typo
+correction, archive hiding, `--knowledge`, `--all` and log. The default search
+stays R42 and unchanged. It refuses `--strict`, and `--semantic`: merged with the
+semantic list it found less (recall@5 87% against 97%). Measured 2026-11-29 on
+the 118 queries of R43, without semantic search: recall@1 72% to 77%, recall@5
+82% to 92%, zero results 10% to 0%, paraphrase recall@5 29% to 71%; recall@1 fell
+on `summary+body` (87% to 80%) and `stray-word` (100% to 93%); about 40 ms
+slower. `evaluate-memory.sh --bm25` scores it.
+
+**R75.** Where semantic search is installed (R62), the default `memory-find.sh`
+search MUST include it, merged as R62 says, with no flag. `--no-semantic` or
+`AGENTIC_SEMANTIC=0` MUST give the keyword search (R42) alone; `--strict` and
+`--bm25` stay keyword only. With nothing installed it MUST say nothing about it;
+installed but not working, or asked for with `--semantic`, it MUST say so and
+print the keyword results. When no keyword matches, hits found by meaning MUST be
+announced as possibly unrelated. The usage log (R14) MUST record the keyword
+search's hit count and mode, so a gap in the memory stays visible. Measured
+2026-11-29 on 118 queries: top-5 recall 82% to 97%, no results 10% to 0%, about
+420 ms a search against 85 ms; a machine's first search builds the vectors
+(47 s for 757 findings). Supersedes R62 on when the merge happens.
+
+**R76.** Keyword matching MUST lower-case accented Latin capitals (U+00C0 to
+U+00DE) as it does ASCII, and MUST NOT count a keyword of 3 characters or fewer
+inside longer text where occurrences overlap. `evaluate-memory.sh` MUST stop with
+an error when the finder exits non-zero, and take `--no-semantic`.
+
+**R77.** `semantic.sh` MUST ask `llama-embedding` again, up to 3 times, when it
+exits 0 with output that is not complete (invalid JSON, or fewer vectors than
+texts), and report it when all 3 are.
+
+**R78.** `MAIN_PROMPT.md` MUST name `<root>/PROTOCOL.md` as the definition of
+the document layout and operations, to be read before creating or editing a
+document without the scripts. It MUST NOT be loaded at session start, and
+`stats.sh` MUST NOT report it as a missing load.
+
+**R79.** Every script in `scripts/` MUST pass `shellcheck -S error`: the public
+repository's CI runs it. The test skips where `shellcheck` is not installed.

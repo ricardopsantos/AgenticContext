@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Bumps the context system's VERSION, prepends a CHANGELOG.md entry, restamps the bootstrap prompt title and rewrites the system-file hash manifest (--restamp: only the last two); run by hand after changing any system file.
-# version: 3.3.3
+# version: 3.8.0
 # Usage: bump-version.sh <major|minor|patch|X.Y.Z> "<changelog line>"
 #        bump-version.sh --restamp      (keep the version; refresh the prompt title and manifest, e.g. for a copy of the system made for another install)
 # The version covers the files that travel between installs (R20-R23): the
@@ -74,7 +74,7 @@ names=(); srcs=()
 while IFS= read -r f; do
   names+=("$f"); if [ "$f" = MAIN_PROMPT.md ]; then srcs+=("$BOOT"); else srcs+=("$f"); fi   # the prompt may sit beside the root (R22)
 done < <({ ls scripts/*.sh
-           for f in KNOWLEDGE/SKILL.md MEMORY/SKILL.md SKILLS/SKILL.md REQUIREMENTS.md; do [ -f "$f" ] && echo "$f"; done
+           for f in KNOWLEDGE/SKILL.md MEMORY/SKILL.md SKILLS/SKILL.md REQUIREMENTS.md PROTOCOL.md; do [ -f "$f" ] && echo "$f"; done
            if [ -n "$BOOT" ]; then echo "MAIN_PROMPT.md"; fi; } | LC_ALL=C sort)
 i=0
 ac_sha256 -- "${srcs[@]}" | while read -r h _; do printf '%s  %s\n' "$h" "${names[$i]}"; i=$((i + 1)); done > scripts/.system-manifest

@@ -101,21 +101,22 @@ a session start by itself, but only when they don't exist yet. It refuses to
 overwrite an existing install.
 
 The folder name is yours. It defaults to `.agentic_context`, and on a
-terminal the installer asks for the name, whether to hide it, and whether to
-install the prompt scaffold, the MCP server, or both. Or pass flags:
+terminal the installer asks for the name and whether to hide it. Or pass flags:
 
 ```bash
 curl -fsSL <same-url> | bash -s -- /path/to/project [options]
 
   --dir <name>   context folder name, used verbatim (default: .agentic_context)
   --visible      drop the leading dot, so the folder isn't hidden
-  --force        overwrite an existing install
+  --force        go ahead over an existing install (upgraded in place, content kept)
+  --fresh        DELETE an existing install and its content, then install from scratch
+  --dry-run      say what would happen; change nothing
   --yes          never ask; take the defaults
+  --load <m>     ask (default), auto or manual: when a session loads the context
+  --semantic     add semantic search (67 MB model); --no-semantic leaves it out
   --from <path>  migrate KNOWLEDGE/MEMORY/SKILLS from a previous install
   --in-place     with --from elsewhere: relocate the fresh install onto it
   --user-name <n> write POLICIES/ABOUT_USER.md ("The user name is <n>.") without asking
-  --mode <m>     prompt (the scaffold, default), mcp (the MCP server, venv
-                 included, into <project>/mcp_server) or both
 ```
 
 `curl | bash` hands the script its own stdin, so the questions are read from
@@ -195,23 +196,22 @@ for all three, and an upgrade never changes an existing `AGENTS.md`.
 
 | Mode | Behaviour | `AGENTS.md` line |
 |---|---|---|
-| `ask` | Asks `y/n` first | Before your first reply in every session, ask "Load the agentic context? (y/n)" and wait, doing nothing else first. On yes, read `.agentic_context/MAIN_PROMPT.md` and follow it, then do what the first message asked; on no, load nothing and say once that its rules are not loaded. A first message that already answers (y, n, "load context") needs no question. If nobody can answer (scheduled or headless run, subagent), load without asking. |
+| `ask` | Never waits: no answer means no; `y` loads, at any point | Default: do NOT load the agentic context. Never ask about it, never stop or wait for an answer: a message that does not answer counts as "n", so do what it asks at once. Only when the user says so, at any point in the session ("y" to the start banner, "load context"), read `.agentic_context/MAIN_PROMPT.md` and follow it, then do any request still pending; a bare "n" loads nothing. A scheduled or headless run that needs the context says "load context" in its prompt. |
 | `auto` | Loads on the first message | Before your first reply in every session, whatever the first message is (even "hi"), read `.agentic_context/MAIN_PROMPT.md` and follow it. |
 | `manual` | Loads only when told | Do not load the agentic context on your own. Only when the user writes "load context" (or "load main prompt", "load MAIN_PROMPT.md"), read `.agentic_context/MAIN_PROMPT.md` and follow it. |
 
-To switch later, replace that line. Skipping the load (`n`, or manual) also
+To switch later, replace that line. Skipping the load (`ask` without a `y`, or manual) also
 skips the `POLICIES/` rules. A scheduled or headless run in `manual` mode loads
 only if its prompt says "load context".
 
-**Scripts and scheduled runs:** use `auto`. In `ask` mode an agent may not know
-that nobody can answer: `claude -p "<task>"` was seen to reply with the question
-and do nothing else. If you stay on `ask`, start the prompt with "load context".
+**Scripts and scheduled runs:** use `auto`. In `ask` mode a run such as
+`claude -p "<task>"` does the task without the context. If you stay on `ask`, start the prompt with "load context".
 
-Optional, Claude Code only, for `ask` mode: show the question as the session
+Optional, Claude Code only, for `ask` mode: show a banner as the session
 opens by adding to the project's `.claude/settings.json`:
 
 ```json
-{"hooks":{"SessionStart":[{"matcher":"startup|clear","hooks":[{"type":"command","command":"echo '{\"systemMessage\": \"Load the agentic context? Type y or n.\"}'"}]}]}}
+{"hooks":{"SessionStart":[{"matcher":"startup|clear","hooks":[{"type":"command","command":"echo '{\"systemMessage\": \"Agentic context: not loaded. Type y to load it, or just type your request.\"}'"}]}]}}
 ```
 
 Most agents read `AGENTS.md` on their own; Claude Code reads `CLAUDE.md`, and
@@ -353,12 +353,17 @@ in the index, can't be regenerated, and won't update when the doc changes.
 - [`stats.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/stats.sh): read-only size and count report for the three
   folders, then the **bootstrap load**: every file the session reads at start
   (the bootstrap prompt, the rules, the three `SKILL.md` and `INDEX.md`, each
-  `[CORE]` doc) with its estimated token cost (bytes ÷ 4) and a total. Optional
-  files (every `POLICIES/*.md`, `~/FOLDER-INDEX.md`) are counted only if the
-  install has them. It warns when the bootstrap prompt names a root-level `.md`
+  `[CORE]` doc) with its estimated token cost (bytes ÷ 4) and a total. Only the files
+  the install has are counted; `~/FOLDER-INDEX.md` is read on demand, so it is
+  shown apart and left out of the total. It warns when the bootstrap prompt names a root-level `.md`
   file the table does not cover. The agent pastes the whole output into its
   reply: tool output is not shown to the user, so this is how the user sees what
   the session cost.
+- [`show-context.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/show-context.sh) `[--list]`: read-only. The full text of every file a session
+  loads at start, in load order, under a header with its path and estimated tokens,
+  then the total; `--list` prints paths and tokens only. The project's `AGENTS.md`
+  and `CLAUDE.md` and `~/FOLDER-INDEX.md` follow under their own headings, outside
+  the total (R72).
 - [`bootstrap.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/bootstrap.sh) `[--no-pull]`: the session start in one call. Pulls
   (`--rebase --autostash`) only when the context folder is itself the root of a
   git clone with a remote, or when a `.sync-repo` file at the context root opts
@@ -368,7 +373,7 @@ in the index, can't be regenerated, and won't update when the doc changes.
   absolute paths to read, lists open handoffs (`MEMORY/handoff/` findings whose
   summary does not start with `[STALE`), then prints `stats.sh` last. Exits
   non-zero when the pull or the validation fails.
-- [`memory-find.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/memory-find.sh) `[--all|--knowledge|--strict] <keyword>…`: ranked search over
+- [`memory-find.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/memory-find.sh) `[--all|--knowledge|--no-semantic|--semantic|--strict|--bm25] <keyword>…`: ranked search over
   `MEMORY/INDEX.full.md` and the finding bodies together (case-insensitive, 15 hits max, one trimmed
   line each, R42). Findings holding every keyword come first, scored by where the words are (index
   line or body) and how rare they are. A hit found only through its body is marked `[body]`: the
@@ -382,7 +387,19 @@ in the index, can't be regenerated, and won't update when the doc changes.
   `$AGENTIC_USAGE_LOG` (default: an existing `~/logs/agentic-context-usage.log` or
   `~/.agentic-context-usage.log`, else `~/logs/` when that folder exists, R67); a logging failure
   never fails the search.
-- [`evaluate-memory.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/evaluate-memory.sh) `[--finder <path>] [--misses]`: scores
+  `--bm25` ranks with BM25 over four fields (title, summary and keywords weigh 3, body 1) and lists documents
+  holding any keyword. It does not combine with `--semantic` or `--strict` (R74).
+  Where semantic search is installed (`semantic.sh`, a model and `llama-embedding`), the default search merges
+  its ranking in (reciprocal rank fusion; full keyword matches stay on top) and tags meaning-only hits
+  `[semantic]`; when no keyword matches it says the hits may be unrelated. `--no-semantic` or
+  `AGENTIC_SEMANTIC=0` gives keywords alone, `--semantic` says when it is unavailable, and the log records the
+  keyword search's hit count and mode (R75). A cut-off `llama-embedding` answer is retried (R77).
+- [`semantic.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/semantic.sh) `[--knowledge] [--all] [--top N] <query>`, or `--build`: optional
+  search by meaning (R62). Embeds each index line with a local model, keeps the vectors in
+  `${XDG_CACHE_HOME:-~/.cache}/agentic-context/` and prints the nearest docs; exit 2 when the model,
+  `llama-embedding` or numpy is missing. `memory-find.sh` calls it, so you rarely run it yourself.
+- [`PROTOCOL.md`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/PROTOCOL.md): the one-page filesystem format and operations, usable without any script (R73). The boot prompt points to it; it is not loaded at start (R78).
+- [`evaluate-memory.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/evaluate-memory.sh) `[--finder <path>] [--misses] [--semantic|--no-semantic] [--bm25]`: scores
   `memory-find.sh` on a frozen query set, `eval/memory-queries.tsv` (one `kind<TAB>keywords<TAB>expected
   MEMORY-relative path` per line): recall@1, recall@5, MRR, zero-result rate and latency, per kind and
   overall (R43). `--finder` scores another copy, e.g. the previous version from `git show`; `--misses`
@@ -406,7 +423,7 @@ in the index, can't be regenerated, and won't update when the doc changes.
   doc, which is what keeps both scripts at seconds for ~700 docs (it was ~80 s).
   Copy the whole `scripts/` folder: the two scripts stop with a clear message if it is missing.
 - [`test-rebuild-index.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/test-rebuild-index.sh) and [`test-stats.sh`](https://github.com/ricardopsantos/AgenticContext/blob/main/.agentic_context/scripts/test-stats.sh):
-  regression tests, one numbered requirement per check (R1 to R43 in `.agentic_context/REQUIREMENTS.md`).
+  regression tests, one numbered requirement per check (listed in `.agentic_context/REQUIREMENTS.md`).
   The installers copy them too: they are small and nothing loads them.
 
 All of them `cd` to the context root first, so they work from anywhere and always
@@ -421,8 +438,7 @@ the lock held and no agent is running, remove it: `rmdir scripts/.lock`.
 ### Versioning
 
 The system has one version, the `VERSION` file (`X.Y.Z`), with its history in
-`CHANGELOG.md` (not to be confused with this repo's own `documents/CHANGELOG.md`,
-which tracks the framework and its tools for users). It covers the files that
+`CHANGELOG.md`. It covers the files that
 travel unchanged between installs: `scripts/*.sh`, the three folder `SKILL.md`
 skeletons, `REQUIREMENTS.md` and the bootstrap prompt. KNOWLEDGE, MEMORY and your
 own skills are content, versioned by git alone. There is deliberately no version
@@ -438,13 +454,6 @@ a new script, check or field, major = a format change that needs existing conten
 migrated) and rebuild. `validate.sh` warns until you do, by comparing each system
 file with the hash in `scripts/.system-manifest`. To compare two installs, compare
 their `VERSION` files.
-
-**Keeping a source repo in step with a live install.** If you develop the system in
-one place and publish from another, `Auxiliar/sync-from-live.sh <live-root>` copies
-the system files across, applies the public variant (usage-log path), refuses to continue if a private
-string is in the copied files, restamps the manifest, then rebuilds, validates and
-tests. The installers and `publish-public.sh` copy every file in `scripts/`, so a
-new script ships the moment it exists.
 
 ### The slim MEMORY index
 

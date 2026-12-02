@@ -2,6 +2,36 @@
 
 System files only (scripts, SKILL.md skeletons, REQUIREMENTS.md, bootstrap prompt). Written by `scripts/bump-version.sh`.
 
+## 3.8.0 — 2026-12-01
+- R69: load mode ask never asks or waits; no answer means no, y loads at any point
+
+## 3.7.4 — 2026-11-29
+- MAIN_PROMPT.md matches the public install; local setup (paths, sync hosts, FOLDER-INDEX, backlog question) moved to POLICIES
+
+## 3.7.3 — 2026-11-29
+- the model note says semantic search is part of the default search; public copy and docs corrected
+
+## 3.7.2 — 2026-11-29
+- the tests pass shellcheck again, which the public CI requires (R79)
+
+## 3.7.1 — 2026-11-29
+- the boot prompt points to PROTOCOL.md for the file format (R78)
+
+## 3.7.0 — 2026-11-29
+- search by meaning is part of the default search where installed (R75); accented capitals, overlapping short words and evaluator errors fixed (R76)
+
+## 3.6.0 — 2026-11-29
+- memory-find.sh --bm25: a second, field-weighted ranking beside the default search (R74)
+
+## 3.5.0 — 2026-11-29
+- PROTOCOL.md: one-page filesystem format and operations, shipped as a system file (R73)
+
+## 3.4.0 — 2026-11-29
+- show-context.sh prints everything a session loads at start; one shared file list in lib.sh; ~/FOLDER-INDEX.md shown as on demand, no longer in the total (R72)
+
+## 3.3.4 — 2026-11-29
+- MEMORY findings take an optional Basis line: verified, observed or inferred (R71)
+
 ## 3.3.3 — 2026-11-29
 - Search works under GNU awk in a UTF-8 locale; search and stats work on macOS bash 3.2; the tests run without GNU timeout
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Summarises the usage log (~/logs/agentic-context-usage.log, else ~/.agentic-context-usage.log) (memory-find.sh searches): totals, top queries, zero-hit queries; --today lists only today's misses for the session debrief; run by hand.
-# version: 3.3.3
+# version: 3.8.0
 set -euo pipefail
 LOG="${AGENTIC_USAGE_LOG:-$(ul=agentic-context-usage.log; for f in "$HOME/logs/$ul" "$HOME/.$ul"; do [ -f "$f" ] && { echo "$f"; exit; }; done; [ -d "$HOME/logs" ] && echo "$HOME/logs/$ul" || echo "$HOME/.$ul")}"
 [ -s "$LOG" ] || { echo "no usage log yet: $LOG"; exit 0; }

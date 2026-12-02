@@ -1,6 +1,6 @@
 # SKILLS — Index
 
-> DERIVED from each skill's frontmatter `description:`. Rebuilt: 2026-11-29. Run `./scripts/rebuild-index.sh`. System v3.3.3.
+> DERIVED from each skill's frontmatter `description:`. Rebuilt: 2026-12-02. Run `./scripts/rebuild-index.sh`. System v3.8.0.
 > `(~N tok)` = estimated context cost to open that skill (size ÷ 4).
 
 **Know they exist via this list. Load a skill's SKILL.md only when its description matches the task.**

@@ -1,7 +1,7 @@
 # Embedding model for semantic search (R62)
 
 `bge-small-en-v1.5-f16.gguf` (67 MB, 384 dimensions): the model `scripts/semantic.sh` uses by default, kept here so an
-install needs no download. Only semantic search uses it (`memory-find.sh --semantic`); keyword search never needs it.
+install needs no download. Only semantic search uses it (part of every `memory-find.sh` search once installed; `--no-semantic` leaves it out); keyword search never needs it.
 
 - Model family: BAAI General Embedding, small English: https://huggingface.co/BAAI/bge-small-en
 - This file is v1.5 of it (BAAI's improved release, same size and use): https://huggingface.co/BAAI/bge-small-en-v1.5

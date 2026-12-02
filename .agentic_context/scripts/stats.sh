@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Read-only stats: size, count and token cost of KNOWLEDGE, MEMORY and SKILLS; search hit rates; MEMORY health and what waits on review; the bootstrap load against its budget; run at session start.
-# version: 3.3.3
+# version: 3.8.0
 # Size/count stats for KNOWLEDGE, MEMORY, SKILLS: folder counts, file counts,
 # average/biggest/smallest folder and file. Read-only, modifies nothing.
 set -uo pipefail
@@ -89,36 +89,25 @@ bootstrap_cost () {
     printf '%7d  %s\n' "$t" "$1"
   }
   echo "== BOOTSTRAP LOAD: every file read, paths relative to <root> (est. tokens) =="
-  # The bootstrap prompt: MAIN_PROMPT.md inside the root (every installer puts it there),
-  # else a context.md beside the root (an instance kept as a subfolder of a repo that
-  # holds the prompt at its top). Inside first, so an unrelated project file is never picked.
-  BOOT=""
-  # ../MAIN_PROMPT.md: beside the root, as bump-version.sh and validate.sh accept it (R22).
-  for c in MAIN_PROMPT.md ../MAIN_PROMPT.md ../context.md; do [ -f "$c" ] && { BOOT=$c; break; }; done
+  # Which files, and in what order: lib.sh (R72), shared with bootstrap.sh and show-context.sh.
+  . scripts/lib.sh 2>/dev/null || { echo "stats.sh: scripts/lib.sh is missing; copy the whole scripts/ folder" >&2; exit 1; }
+  BOOT=$(ac_boot_prompt)
   [ -n "$BOOT" ] && row "$(basename "$BOOT")" "$BOOT"
-  # The rules, in the order bootstrap.sh lists them (R45).
-  while IFS= read -r pf; do [ -f "$pf" ] && row "$pf" "$pf"; done < <(LC_ALL=C; export LC_ALL; printf '%s\n' POLICIES/*.md)
-  row "KNOWLEDGE/SKILL.md"   "KNOWLEDGE/SKILL.md"
-  row "KNOWLEDGE/INDEX.md"   "KNOWLEDGE/INDEX.md"
-  row "MEMORY/SKILL.md"      "MEMORY/SKILL.md"
-  row "MEMORY/INDEX.md"      "MEMORY/INDEX.md"
-  row "SKILLS/SKILL.md"      "SKILLS/SKILL.md"
-  row "SKILLS/INDEX.md"      "SKILLS/INDEX.md"
-  [ -f "$HOME/FOLDER-INDEX.md" ] && row "~/FOLDER-INDEX.md" "$HOME/FOLDER-INDEX.md"
-  # [CORE] KNOWLEDGE docs are loaded at start; names come from the index.
-  while read -r f; do row "KNOWLEDGE/$f [CORE]" "KNOWLEDGE/$f"; done < <(
-    grep -F '` — [CORE]' KNOWLEDGE/INDEX.md 2>/dev/null | sed -n 's/^- `\([^`]*\)`.*/\1/p')
+  while IFS= read -r pf; do row "$pf" "$pf"; done < <(ac_policy_files; ac_folder_files)
+  while IFS= read -r f; do row "$f [CORE]" "$f"; done < <(ac_core_files)
   # Drift check: root-level .md files that the bootstrap prompt names but the list above doesn't cover.
   # Names may hold digits, dots and hyphens (HANDOFF-2.md): [A-Za-z_] missed those.
-  local drift=""   # CHANGELOG.md and REQUIREMENTS.md are exempt: the prompt names them (history, the spec to edit), never loads them
+  local drift=""   # CHANGELOG.md, PROTOCOL.md (R78) and REQUIREMENTS.md are exempt: the prompt names them, never loads them at start
   while read -r m; do
     [ -f "$m" ] || continue
-    case " MAIN_PROMPT.md CHANGELOG.md REQUIREMENTS.md " in *" $m "*) continue ;; esac
+    case " MAIN_PROMPT.md CHANGELOG.md PROTOCOL.md REQUIREMENTS.md " in *" $m "*) continue ;; esac
     drift="$drift $m"
   done < <([ -n "$BOOT" ] && grep -o '`\(<root>/\)\?[A-Za-z0-9_.-]*\.md`' "$BOOT" | tr -d '`' | sed 's|<root>/||' | sort -u)
   echo "-------"
   [ -n "$drift" ] && echo "WARNING: the bootstrap prompt names root files not in this list:$drift"
   printf '%7d  TOTAL (%d files read at bootstrap)\n' "$total" "$n"
+  # R72: read only when a task reaches outside the context, so shown beside the total, never in it.
+  [ -f "$HOME/FOLDER-INDEX.md" ] && printf '%7d  ~/FOLDER-INDEX.md (on demand, not in the total)\n' $(( $(wc -c < "$HOME/FOLDER-INDEX.md") / 4 ))
   # Budget (R41): POLICIES/CONTEXT_BUDGET.md sets no token number for the load, so this is the default.
   local budget=${AGENTIC_BOOTSTRAP_BUDGET:-15000}
   # R54: the load's trend. One "date tokens" line per day in a history file outside the repo (one per context

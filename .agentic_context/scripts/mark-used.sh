@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Appends a domain to a MEMORY finding's "Used in:" line (creating the line if absent, never duplicating); run when a finding answered a task.
-# version: 3.3.3
+# version: 3.8.0
 # Usage: mark-used.sh <finding path, as memory-find.sh prints it> <domain>
 # Promotion counts distinct domains (>=3), so this one command is the whole
 # usage-tracking step: no hand-editing, no malformed lines.

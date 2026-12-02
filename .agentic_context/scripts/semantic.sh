@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # summary: Optional semantic search (R62): embeds each MEMORY finding's (or, with --knowledge, KNOWLEDGE doc's) index line with a local model and prints the nearest docs to a query; memory-find.sh --semantic merges it with keyword search. Run on demand, never at bootstrap.
-# version: 3.3.3
+# version: 3.8.0
 # Usage: semantic.sh [--knowledge] [--all] [--top N] <query…>   (refreshes the vectors first, only for changed lines)
 #        semantic.sh --build [--knowledge]                       (refresh the vectors only)
 # Output: "<cosine>\t<TREE-relative path>" per hit, best first. Exit 2 when the model, llama-embedding or numpy is
@@ -57,16 +57,22 @@ def embed(texts):
         chunk = [t.replace(SEP, " ").replace("\n", " ") for t in texts[i:i + 256]]
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
             f.write(SEP.join(chunk)); name = f.name
+        cmd = [binp, "-m", model, "-f", name, "--embd-separator", SEP, "--embd-output-format", "array",
+               "--pooling", "cls", "-c", "512", "-b", "512", "-ub", "512", "-t", str(max(1, (os.cpu_count() or 2) - 2))]
         try:
-            r = subprocess.run([binp, "-m", model, "-f", name, "--embd-separator", SEP, "--embd-output-format", "array",
-                                "--pooling", "cls", "-c", "512", "-b", "512", "-ub", "512", "-t", str(max(1, (os.cpu_count() or 2) - 2))],
-                               capture_output=True, text=True)
+            # R77: llama-embedding can exit 0 with its output cut short (seen 1 run in 236), so an incomplete
+            # answer is asked again, up to 3 times.
+            for _attempt in range(3):
+                r = subprocess.run(cmd, capture_output=True, text=True)
+                if r.returncode != 0:
+                    sys.exit("semantic search failed: llama-embedding exited %d: %s" % (r.returncode, r.stderr.strip().splitlines()[-1:] or ""))
+                try: a = json.loads(r.stdout)
+                except ValueError: a = None
+                if a is not None and len(a) == len(chunk): break
+            else:
+                sys.exit("semantic search failed: llama-embedding gave incomplete output 3 times (%d texts)" % len(chunk))
         finally:
             os.unlink(name)
-        if r.returncode != 0:
-            sys.exit("semantic search failed: llama-embedding exited %d: %s" % (r.returncode, r.stderr.strip().splitlines()[-1:] or ""))
-        a = json.loads(r.stdout)
-        if len(a) != len(chunk): sys.exit("semantic search failed: %d texts gave %d vectors" % (len(chunk), len(a)))
         vecs.append(np.asarray(a, dtype=np.float32))
     v = np.vstack(vecs); v /= np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
     return v

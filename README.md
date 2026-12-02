@@ -7,10 +7,21 @@ self-maintaining context for a large, long-running project.
 Mac and Linux alike, plain markdown that you can read as easily as the agent, and
 no tie to any one agent: anything that runs in a terminal and reads files can use it.
 
-*What this is, why it exists, and the whole algorithm on one page. For the install command, the glossary, and the full day-to-day reference, see [documents/REFERENCE.md](documents/REFERENCE.md).*
+## Install
+
+From your project root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ricardopsantos/AgenticContext/main/Auxiliar/install.sh | bash
+```
+
+Needs only `curl` and `tar`, asks before choosing anything, and refuses to overwrite an existing install. Options and upgrades: [documents/REFERENCE.md](documents/REFERENCE.md#install).
+
+*What this is, why it exists, and the whole algorithm on one page. For the glossary and the full day-to-day reference, see [documents/REFERENCE.md](documents/REFERENCE.md).*
 
 *Index*
 
+- [Install](#install)
 - [The problem](#the-problem)
 - [How it works](#how-it-works)
 - [The scripts](#the-scripts)
@@ -58,7 +69,7 @@ Three states aren't exclusive to MEMORY or to KNOWLEDGE: STALE (retired, never d
 
 ![Finding and doc lifecycle as a Venn diagram: MEMORY-only states (MEMORY, PROMOTE?, REVIEWED) on the left, KNOWLEDGE-only states (KNOWLEDGE, CORE) on the right, and the shared states UNCONFIRMED, EXPIRED and STALE in the overlap, with human-approved promotion as the one arrow crossing between the two lobes.](images/TLDR_states_diagram.svg)
 
-**Optional semantic search** (`memory-find.sh --semantic`) finds a memory by meaning, not only by its words. The installer asks, and on a yes downloads a 67 MB embedding model; it also needs `llama-embedding` (llama.cpp) and python3 with numpy:
+**Optional semantic search** finds a memory by meaning, not only by its words. Once installed it is part of every `memory-find.sh` search (`--no-semantic` leaves it out); on a 118-query set the right document was in the top 5 for 97% of queries against 82% with keywords alone, at about 0.4 s a search against 0.1 s. The installer asks, and on a yes downloads a 67 MB embedding model; it also needs `llama-embedding` (llama.cpp) and python3 with numpy:
 
 ![Semantic search in three steps: the first search embeds every MEMORY summary line with the bge-small-en-v1.5 model into one numpy file per machine under ~/.cache; each search embeds the question and compares it with every memory; the meaning list is merged at half weight with the keyword list, whose full matches stay on top. Optional, never required, derived from the markdown.](images/TLDR_semantic_search_diagram.svg)
 
@@ -74,15 +85,20 @@ Everything the agent does mechanically is a plain `bash` script in `scripts/`. T
 | `validate.sh` | Read-only integrity check: missing or multi-line summaries, strays the index can't see, stale indexes, unconfirmed summaries, broken supersede links, `SLUGS.tsv` rows with no folder (and the reverse). Warns (never fails) on over-long summaries (KNOWLEDGE 200 characters, skill descriptions 300, new MEMORY findings 300; `> keywords:` lines 150), on a passed `**Verify-by:**` date, and on a system file that changed without a version bump. Exit code 0 or 1; `--content` skips the freshness check. | Fail loudly at the start of a session instead of building on a broken map. |
 | `confirm-summary.sh` | Records that you re-read a doc and its summary still fits, by updating its body fingerprint. | The one judgment call in the system, made explicit and logged instead of skipped. |
 | `bootstrap.sh` | The whole session start in one call: pull (only when the context folder is its own repo, or a `.sync-repo` file opts in), rebuild, validate, the list of files to read, open handoffs, then the stats. | One tool call instead of four, and the stats come last so the agent can paste them. |
-| `memory-find.sh` | Ranked keyword search (case-insensitive, 15 hits max) over `MEMORY/INDEX.full.md` and the finding bodies together: findings holding every keyword come first, scored by where the words are and how rare they are; a hit found only through its body is marked `[body]`, and with three or more keywords a finding missing one follows as `[partial: -word]`. `--strict` keeps the pre-2.0 search (every word on the index line, bodies only when no line matches). `--knowledge` searches KNOWLEDGE docs instead, through `KNOWLEDGE/INDEX.full.md`. Slugs described as `[ARCHIVE]` in `SLUGS.tsv` are skipped unless `--all`. Appends each search to a usage log. | The agent finds the one finding it needs without ever loading the catalogue, even when the summary used other words. |
+| `memory-find.sh` | Ranked keyword search (case-insensitive, 15 hits max) over `MEMORY/INDEX.full.md` and the finding bodies together: findings holding every keyword come first, scored by where the words are and how rare they are; a hit found only through its body is marked `[body]`, and with three or more keywords a finding missing one follows as `[partial: -word]`. `--strict` keeps the pre-2.0 search (every word on the index line, bodies only when no line matches). Where semantic search is installed its ranking is merged in, and hits found only by meaning are tagged `[semantic]`; `--no-semantic` leaves it out. `--knowledge` searches KNOWLEDGE docs instead, through `KNOWLEDGE/INDEX.full.md`. Slugs described as `[ARCHIVE]` in `SLUGS.tsv` are skipped unless `--all`. Appends each search to a usage log (what the keyword search found). | The agent finds the one finding it needs without ever loading the catalogue, even when the summary used other words. |
+| `semantic.sh` | Optional search by meaning: a local model turns each index line into numbers, kept in `~/.cache`, and returns the nearest ones. `memory-find.sh` calls it where it is installed. | Finds a memory when your words differ from the ones it was written with. |
 | `evaluate-memory.sh` | Scores `memory-find.sh` on a frozen query set, `eval/memory-queries.tsv` (one `kind<TAB>query<TAB>expected path` per line): recall@1, recall@5, MRR, zero-result rate and latency. `--finder` scores another copy, such as the previous version from `git show`. | A change to search is kept only if the numbers say it helped (the 2.0 ranking took recall@5 from 80% to 99% on a 90-query set). |
 | `usage-report.sh` | Summarises that log: search count, top queries, and queries that found nothing; `--today` lists only today's misses and body-only hits. | Zero-hit searches show where the memory has a gap; body-only hits show which summaries need a `> keywords:` line. |
 | `mark-used.sh` | Adds a domain to a finding's `**Used in:**` line (creating it if absent, never duplicating). | Usage tracking feeds auto-promotion; one command instead of hand-editing. |
 | `bump-version.sh` | Bumps `VERSION`, writes a `CHANGELOG.md` entry, stamps the prompt title and rewrites the system-file manifest (`--restamp`: only the last two). | The system has one version, and the scripts keep it honest (see [Versioning](#versioning)). |
 | `lib.sh` | Sourced, never run: reads every doc's header fields and hashes in a few passes. | `rebuild-index.sh` and `validate.sh` take seconds at hundreds of docs, not minutes. |
 | `set-slug.sh` | Adds or replaces one row of `MEMORY/SLUGS.tsv`, sorted and tab-clean; refuses anything that is not a plain folder name under `MEMORY/`. | A hand-written one-line scope per MEMORY folder, without editing a tab file by hand. |
+| `show-context.sh` | Prints the full text of every file a session loads at start, in load order, each with its estimated tokens, then the total; `--list` shows only paths and tokens. The project's `AGENTS.md`/`CLAUDE.md` and `~/FOLDER-INDEX.md` follow, outside the total. Read-only. | Shows exactly what the agent is told before your first task. |
+| `memory-find.sh --bm25` | A second keyword ranking: BM25 over title, summary, keywords and body, listing documents that hold any of the words. | On a 118-query set, without semantic search, it found the right document in the top 5 for 92% against 82%; the default with semantic search reaches 97%. |
 | `stats.sh` | Folder and file counts, sizes and estimated tokens; search hit rates from the usage log; MEMORY health (live, archived and superseded findings, promotion candidates, growth over 7 and 30 days, keyword coverage, summaries and `Verify-by:` dates waiting on review); and the **bootstrap load**: every file read at session start with its estimated token cost (bytes / 4), against a budget (`AGENTIC_BOOTSTRAP_BUDGET`, default 15000). | Makes the cost of the always-loaded set visible every session, and warns when the bootstrap prompt names a file the table does not count. |
 | `test-rebuild-index.sh`, `test-stats.sh` | Regression tests for the behaviour above, one numbered requirement per check. | The scripts are what keep the context honest, so they are tested like code. |
+
+`.agentic_context/PROTOCOL.md` is the one-page file format and operations, for any agent or tool that does not run these scripts.
 
 ### Versioning
 
@@ -121,7 +137,7 @@ scripts, and disk.
 
 Steps 1 to 3 below are a single call, `scripts/bootstrap.sh`: it pulls (only when the context folder is its own repo root, or a `.sync-repo` file at the root opts in; a context inside an app repo never pulls the app), rebuilds, validates, lists the files to read and any open handoffs, and prints the stats last.
 
-0. You start it: open your agent in the project and say anything, even "hi", and answer `y` when it asks to load (`--load auto` skips the question, `--load manual` waits until you write "load context"). The installer puts two one-line files in the project folder: `AGENTS.md` (read by most agents) says when to read [MAIN_PROMPT.md](https://github.com/ricardopsantos/AgenticContext/blob/main/MAIN_PROMPT.md), and `CLAUDE.md` imports it for Claude Code. A tool that reads neither: paste the prompt. The prompt then finds the root on its own: walk up from the working directory and match the context folder by what it *contains* (`scripts/rebuild-index.sh` + `KNOWLEDGE/`), never by name. Nothing hardcoded, so the folder can be called anything. Then it runs `bootstrap.sh`; the rules (every `POLICIES/*.md`) are read in step 3, with the indexes.
+0. You start it: open your agent in the project and say `y` to load the context, or just type your request to work without it (`--load auto` loads on the first message, `--load manual` waits until you write "load context"). The installer puts two one-line files in the project folder: `AGENTS.md` (read by most agents) says when to read [MAIN_PROMPT.md](https://github.com/ricardopsantos/AgenticContext/blob/main/MAIN_PROMPT.md), and `CLAUDE.md` imports it for Claude Code. A tool that reads neither: paste the prompt. The prompt then finds the root on its own: walk up from the working directory and match the context folder by what it *contains* (`scripts/rebuild-index.sh` + `KNOWLEDGE/`), never by name. Nothing hardcoded, so the folder can be called anything. Then it runs `bootstrap.sh`; the rules (every `POLICIES/*.md`) are read in step 3, with the indexes.
 1. Self-heal first. Rebuild the indexes from disk *before* reading them. A map regenerated from the territory can't be out of date.
 2. Validate. If a file lost its summary, or sits where the script can't see it, fail loudly now. Don't build on a broken index.
 3. Load small, then show the bill. The rules (`POLICIES/*.md`, in name order), each folder's `SKILL.md`, the three index one-liners (MEMORY's is only a slug map, see [The scripts](#the-scripts)), and the `[CORE]` docs. Nothing else. Then `stats.sh` prints the exact bootstrap load, file by file, and the agent pastes it into its reply so you can see what the session cost before any work starts. ~6,500 tokens on the deployment measured for this document, flat as the folder grows; it climbs only when you tag more docs `[CORE]`.
